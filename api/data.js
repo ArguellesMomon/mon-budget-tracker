@@ -1,5 +1,5 @@
 import {sql,uid} from './_db.js';
-const COLS={transactions:['wallet_id','category_id','kind','amount','note','date'],wallets:['name','opening','icon'],categories:['name','icon','color','kind','budget'],recurring:['wallet_id','category_id','kind','amount','note','freq','next_date','active']};
+const COLS={transactions:['category_id','kind','amount','note','date'],categories:['name','icon','color','kind','budget'],recurring:['category_id','kind','amount','note','freq','next_date','active']};
 const next=(d,f)=>{const x=new Date(d+'T00:00:00Z');f==='daily'?x.setUTCDate(x.getUTCDate()+1):f==='weekly'?x.setUTCDate(x.getUTCDate()+7):x.setUTCMonth(x.getUTCMonth()+1);return x.toISOString().slice(0,10)};
 const D="to_char(date,'YYYY-MM-DD') as date";
 export default async function handler(req,res){
@@ -25,21 +25,20 @@ export default async function handler(req,res){
       return res.json(r);
     }
     const today=/^\d{4}-\d{2}-\d{2}$/.test(req.query.today||'')?req.query.today:new Date().toISOString().slice(0,10);
-    const due=await sql`select id,wallet_id,category_id,kind,amount::float,note,freq,to_char(next_date,'YYYY-MM-DD') as next_date from recurring where user_id=${id} and active and next_date<=${today}`;
+    const due=await sql`select id,category_id,kind,amount::float,note,freq,to_char(next_date,'YYYY-MM-DD') as next_date from recurring where user_id=${id} and active and next_date<=${today}`;
     for(const r of due){
       let d=r.next_date,n=0;
       while(d<=today&&n++<400){
-        await sql`insert into transactions(user_id,wallet_id,category_id,kind,amount,note,date) values(${id},${r.wallet_id},${r.category_id},${r.kind},${r.amount},${r.note},${d})`;
+        await sql`insert into transactions(user_id,category_id,kind,amount,note,date) values(${id},${r.category_id},${r.kind},${r.amount},${r.note},${d})`;
         d=next(d,r.freq);
       }
       await sql`update recurring set next_date=${d} where id=${r.id}`;
     }
-    const [[user],wallets,categories,transactions,recurring]=await Promise.all([
+    const [[user],categories,transactions,recurring]=await Promise.all([
       sql`select username,allowance::float,period,week_start from users where id=${id}`,
-      sql`select id,name,opening::float,icon from wallets where user_id=${id} order by id`,
       sql`select id,name,icon,color,kind,budget::float from categories where user_id=${id} order by id`,
-      sql.query(`select id,wallet_id,category_id,kind,amount::float,note,${D} from transactions where user_id=$1`,[id]),
-      sql.query(`select id,wallet_id,category_id,kind,amount::float,note,freq,active,to_char(next_date,'YYYY-MM-DD') as next_date from recurring where user_id=$1 order by id`,[id])]);
-    res.json({user,wallets,categories,transactions,recurring});
+      sql.query(`select id,category_id,kind,amount::float,note,${D} from transactions where user_id=$1`,[id]),
+      sql.query(`select id,category_id,kind,amount::float,note,freq,active,to_char(next_date,'YYYY-MM-DD') as next_date from recurring where user_id=$1 order by id`,[id])]);
+    res.json({user,categories,transactions,recurring});
   }catch(e){console.error(e);res.status(500).json({error:'Server error. Try again.'})}
 }
