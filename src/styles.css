@@ -135,7 +135,7 @@ select.inp{padding-right:34px;font-weight:600;background-image:linear-gradient(4
 .companion-messages{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:10px}.bubble{white-space:pre-wrap;line-height:1.5;padding:10px 12px;border-radius:16px;background:var(--fill);max-width:90%;align-self:flex-start}.bubble.user{align-self:flex-end;background:var(--pri);color:var(--on)}
 .companion-form{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}.companion-note{padding:0 12px 10px;color:var(--mut);font-size:10px}
 .companion-fab{z-index:24;touch-action:manipulation;pointer-events:auto}
-.companion{position:fixed;z-index:25;pointer-events:auto;isolation:isolate;bottom:calc(env(safe-area-inset-bottom) + 84px);right:max(12px,env(safe-area-inset-right))}
+.companion{position:absolute;z-index:25;pointer-events:auto;isolation:isolate;bottom:calc(env(safe-area-inset-bottom) + 84px);right:max(12px,env(safe-area-inset-right))}
 .companion-form{position:relative;z-index:2;background:var(--card)}
 .companion-form .inp{flex:1;min-width:0;pointer-events:auto;touch-action:auto;user-select:text;-webkit-user-select:text}
 .companion-messages{min-height:0}
@@ -145,6 +145,8 @@ select.inp{padding-right:34px;font-weight:600;background-image:linear-gradient(4
 .companion .lbl{font-size:13px;line-height:1.5}
 .companion-form .btn{min-height:48px;border-radius:14px}
 .companion:focus-within{height:min(520px,65dvh)}
+.kb .companion{bottom:8px;height:min(540px,calc(100% - 16px));max-height:calc(100% - 16px);right:10px}
+.kb .companion-fab{display:none}
 .companion{bottom:calc(env(safe-area-inset-bottom) + 92px);height:min(540px,70dvh);max-height:calc(100dvh - env(safe-area-inset-top) - 112px);border-radius:22px}
 .companion-fab{bottom:calc(env(safe-area-inset-bottom) + 78px)}
 .ai-card{padding:16px;display:flex;flex-direction:column;gap:12px;border-radius:20px}
