@@ -1,0 +1,13 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {clean} from '../api/_validate.js';
+const T0='2026-12-16',ok=(t,r)=>{const x=clean(t,r,T0);assert.ok(x.row,JSON.stringify(x));return x.row},bad=(t,r,m)=>{const x=clean(t,r,T0);assert.ok(x.error,'expected error');if(m)assert.match(x.error,m)};
+const tx={kind:'expense',amount:'45.5',wallet_id:1,category_id:2,note:' lunch ',date:'2026-12-16'};
+test('valid expense is trimmed and rounded',()=>{const r=ok('transactions',{...tx,amount:'45.555'});assert.equal(r.note,'lunch');assert.equal(r.amount,45.56)});
+test('rejects bad amounts',()=>{for(const a of['0','-5','abc','','1e9','10000000'])bad('transactions',{...tx,amount:a},/Amount/)});
+test('rejects bad dates',()=>{bad('transactions',{...tx,date:'2026-02-30'},/date/);bad('transactions',{...tx,date:'nope'});bad('transactions',{...tx,date:'2027-01-01'},/future/);ok('transactions',{...tx,date:'2026-12-17'})});
+test('income drops category, expense keeps it',()=>{assert.equal(ok('transactions',{...tx,kind:'income'}).category_id,null);assert.equal(ok('transactions',tx).category_id,2)});
+test('rejects bad kind, wallet, long note',()=>{bad('transactions',{...tx,kind:'x'});bad('transactions',{...tx,wallet_id:null},/wallet/i);bad('transactions',{...tx,note:'a'.repeat(81)},/Note/)});
+test('wallet and category names',()=>{bad('wallets',{name:'  '});bad('wallets',{name:'x'.repeat(25)});assert.equal(ok('wallets',{name:' GCash '}).name,'GCash');
+  bad('categories',{name:'Food',color:'red'},/color/);assert.equal(ok('categories',{name:'Food',color:'#2cff8a',budget:'0'}).budget,null);bad('categories',{name:'Food',color:'#2cff8a',budget:'-1'},/Budget/)});
+test('recurring needs freq and next date',()=>{const r={...tx,freq:'weekly',next_date:'2026-12-20'};ok('recurring',r);bad('recurring',{...r,freq:'hourly'});bad('recurring',{...r,next_date:'2026-13-01'})});
+test('settings',()=>{ok('settings',{allowance:'',period:'week',week_start:1});bad('settings',{allowance:'-1',period:'week',week_start:1});bad('settings',{allowance:1,period:'year',week_start:1});bad('settings',{allowance:1,period:'week',week_start:7})});

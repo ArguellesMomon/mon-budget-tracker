@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import {sql,sign,uid,cookie} from './_db.js';
-const CATS=[['Food','utensils','#ff9f0a','expense'],['Transport','bus','#0a84ff','expense'],['School','book-open','#bf5af2','expense'],['Shopping','shopping-bag','#ff375f','expense'],['Bills','receipt','#64d2ff','expense'],['Fun','gamepad-2','#30d158','expense'],['Health','heart-pulse','#ff375f','expense'],['Other','tag','#8e8e93','expense']];
+const CATS=[['Food','utensils','#ff9f43','expense'],['Transport','bus','#00d4ff','expense'],['School','book-open','#b388ff','expense'],['Shopping','shopping-bag','#ff6b9d','expense'],['Bills','receipt','#ffd60a','expense'],['Fun','gamepad-2','#2cff8a','expense'],['Health','heart-pulse','#ff4d6a','expense'],['Other','tag','#94a3b8','expense']];
 export default async function handler(req,res){
   try{
     if(req.method==='GET'){
@@ -16,7 +16,9 @@ export default async function handler(req,res){
       const [ex]=await sql`select 1 from users where username=${name}`;
       if(ex)return res.status(409).json({error:'Username is taken.'});
       const [u]=await sql`insert into users(username,hash) values(${name},${await bcrypt.hash(pw,10)}) returning id,username`;
-      await sql.transaction(CATS.map(c=>sql`insert into categories(user_id,name,icon,color,kind) values(${u.id},${c[0]},${c[1]},${c[2]},${c[3]})`));
+      try{
+      await sql.transaction([sql`insert into wallets(user_id,name,icon) values(${u.id},'Cash','wallet')`,...CATS.map(c=>sql`insert into categories(user_id,name,icon,color,kind) values(${u.id},${c[0]},${c[1]},${c[2]},${c[3]})`)]);
+      }catch(e){await sql`delete from users where id=${u.id}`;throw e}
       cookie(res,sign(u.id),7776000);return res.json(u);
     }
     const [u]=await sql`select id,username,hash from users where username=${name}`;
