@@ -1,5 +1,5 @@
 import {useState,useEffect,useMemo,useRef,useCallback} from 'react';
-import {Utensils,Bus,BookOpen,ShoppingBag,Receipt,Gamepad2,Wallet,CirclePlus,HeartPulse,House,Gift,Coffee,Car,Shirt,Smartphone,PiggyBank,Tag,Banknote,CreditCard,Plus,X,Search,ChevronLeft,ChevronRight,Eye,EyeOff,Sun,Moon,LogOut,PieChart,List,Settings,Trash2,Loader2,TrendingDown,TrendingUp,CalendarDays,CalendarCheck,Gauge,Palette,Flame,ArrowUpRight,ArrowDownLeft,TriangleAlert,Check,Undo2,Sparkles,Percent,Repeat} from 'lucide-react';
+import {Utensils,Bus,BookOpen,ShoppingBag,Receipt,Gamepad2,Wallet,CirclePlus,HeartPulse,House,Gift,Coffee,Car,Shirt,Smartphone,PiggyBank,Tag,Banknote,CreditCard,Plus,X,Search,ChevronLeft,ChevronRight,Eye,EyeOff,Sun,Moon,LogOut,PieChart,List,Settings,Trash2,Loader2,TrendingDown,TrendingUp,CalendarDays,CalendarCheck,Gauge,Palette,Flame,ArrowUpRight,ArrowDownLeft,ArrowUp,TriangleAlert,Check,Undo2,Sparkles,Percent,Repeat} from 'lucide-react';
 import {ymd,pd,TODAY,addD,rng,shift,nDays,round2,sum,exp,inc,balance,cleanAmt,fmtAmt,stats,weekdayAvg,buckets} from './lib.js';
 
 const IC={utensils:Utensils,bus:Bus,'book-open':BookOpen,'shopping-bag':ShoppingBag,receipt:Receipt,'gamepad-2':Gamepad2,wallet:Wallet,'circle-plus':CirclePlus,'heart-pulse':HeartPulse,house:House,gift:Gift,coffee:Coffee,car:Car,shirt:Shirt,smartphone:Smartphone,'piggy-bank':PiggyBank,banknote:Banknote,'credit-card':CreditCard,tag:Tag};
@@ -77,7 +77,7 @@ function Login({onIn}){
 }
 
 function Main({onOut,theme,setTheme}){
-  const [D,setD]=useState(null),[tab,setTab]=useState('home'),[sh,setSh]=useState(null),[err,setErr]=useState(''),[toast,setToast]=useState(null);
+  const [D,setD]=useState(null),[tab,setTab]=useState('home'),[sh,setSh]=useState(null),[err,setErr]=useState(''),[toast,setToast]=useState(null),[assistant,setAssistant]=useState(false),[chat,setChat]=useState([]),[chatBusy,setChatBusy]=useState(false),[question,setQuestion]=useState(''),chatMessagesRef=useRef(null);
   const load=useCallback(()=>api('/api/data?today='+TODAY()).then(d=>setD({...d,categories:d.categories.filter(c=>c.kind==='expense')})).catch(e=>e.status===401?onOut():setErr(e.message)),[]);
   useEffect(()=>{load();const v=()=>document.visibilityState==='visible'&&load();document.addEventListener('visibilitychange',v);return()=>document.removeEventListener('visibilitychange',v)},[]);
   const say=(msg,undo)=>{const id=Date.now();setToast({msg,undo,id});setTimeout(()=>setToast(t=>t&&t.id===id?null:t),5000)};
@@ -87,8 +87,10 @@ function Main({onOut,theme,setTheme}){
   const del=async x=>{try{await op('transactions','del',x);say('Deleted',async()=>{try{await op('transactions','ins',x);say('Restored')}catch(e){say(e.message)}})}catch(e){say(e.message);load()}};
   const logout=async()=>{await api('/api/auth',{action:'logout'}).catch(()=>{});onOut()};
   const S=useMemo(()=>D&&{...D,transactions:[...D.transactions].sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id),cm:Object.fromEntries(D.categories.map(c=>[c.id,c])),wm:Object.fromEntries(D.wallets.map(w=>[w.id,w]))},[D]);
+  useEffect(()=>{const el=chatMessagesRef.current;if(el)el.scrollTo({top:el.scrollHeight,behavior:'smooth'})},[chat,chatBusy,assistant]);
   if(!S)return <div className="login">{err?<div className="err" style={{margin:'auto'}}>{err}</div>:<div style={{margin:'auto',width:'100%',maxWidth:560,display:'flex',flexDirection:'column',gap:14}}><div className="sk" style={{height:150}}/><div className="sk" style={{height:60}}/><div className="sk" style={{height:200}}/></div>}</div>;
   const open=(type,row,preset)=>setSh({type,row,preset});
+  const ask=async()=>{const q=question.trim();if(!q||chatBusy)return;const prior=chat.slice(-8);setQuestion('');setChat(c=>[...c,{role:'user',text:q}]);setChatBusy(true);try{const now=TODAY(),periodStart=addD(now,-6),recent=S.transactions.filter(x=>x.date>=periodStart&&x.date<=now),byCategory=S.categories.map(c=>({name:c.name,total:sum(recent.filter(x=>x.category_id===c.id&&x.kind==='expense'))})).filter(c=>c.total>0).sort((a,b)=>b.total-a.total).slice(0,8);const response=await api('/api/ai',{period:`current ${tab} view; last 7 days ${periodStart} to ${now}`,question:q,history:prior,summary:{activeScreen:tab,windowStart:periodStart,windowEnd:now,recentSpent:sum(exp(recent)),recentReceived:sum(inc(recent)),categoryTotals:byCategory,walletBalances:S.wallets.map(w=>({name:w.name,balance:balance(S.transactions,w.id)})),transactionCount:recent.length,visibleCharts:tab==='insights'?{series:'see Insights; summary values and category totals attached'}:'No chart currently visible'}});setChat(c=>[...c,{role:'model',text:response.analysis}])}catch(e){setChat(c=>[...c,{role:'model',text:e.message}])}finally{setChatBusy(false)}};
   const tabs=[['home','Home',House],['activity','Activity',List],null,['insights','Insights',PieChart],['settings','Settings',Settings]];
   return <>
     {tab==='home'&&<Home S={S} open={open} go={setTab} del={del}/>}
@@ -98,6 +100,8 @@ function Main({onOut,theme,setTheme}){
     <nav className="tabs">{tabs.map(t=>t?<button key={t[0]} className={'tab'+(tab===t[0]?' on':'')} onClick={()=>setTab(t[0])} aria-label={t[1]}>{(I=><I size={24}/>)(t[2])}{t[1]}</button>:<button key="add" className="add" onClick={()=>open('tx')} aria-label="Add transaction"><Plus size={28} strokeWidth={2.8}/></button>)}</nav>
     {toast&&<div className="toast" key={toast.id} role="status"><Check size={18}/>{toast.msg}{toast.undo&&<button onClick={()=>{toast.undo();setToast(null)}}><Undo2 size={16} style={{display:'inline',verticalAlign:'-3px'}}/> Undo</button>}</div>}
     {sh&&<SheetFor sh={sh} S={S} op={op} say={say} close={()=>setSh(null)}/>}
+    <button className="companion-fab" onClick={()=>setAssistant(v=>!v)} aria-label="Open Bogart AI assistant"><Sparkles size={21}/></button>
+    {assistant&&<section className="companion" aria-label="Bogart AI assistant"><header><span className="companion-mark"><Sparkles size={18}/></span><div className="grow"><b>Bogart</b><small>Kuripot friend · {tab}</small></div><button className="ib" onClick={()=>setAssistant(false)} aria-label="Close assistant"><X size={18}/></button></header><div className="companion-messages" ref={chatMessagesRef}>{!chat.length&&<p className="lbl">Uy, ako si Bogart. Kwentuhan tayo tungkol sa budget mo—tanong ka lang, tutulungan kitang bantayan ang gastos.</p>}{chat.map((m,i)=><p key={i} className={'bubble '+m.role}>{m.text}</p>)}{chatBusy&&<p className="lbl">Nag-iisip si Bogart…</p>}</div><form className="companion-form" onSubmit={e=>{e.preventDefault();ask()}}><input className="inp" value={question} onChange={e=>setQuestion(e.target.value)} placeholder="Tanong kay Bogart…" maxLength={1000}/><button className="btn" style={{width:48,flex:'none'}} aria-label="Send"><ArrowUp size={19}/></button></form><small className="companion-note">Budget summaries are sent to Google Gemini.</small></section>}
   </>;
 }
 
