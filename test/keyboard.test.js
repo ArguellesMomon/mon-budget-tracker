@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {kbMetrics,revealDelta,KB_MIN} from '../src/lib.js';
+import {kbMetrics,revealDelta,KB_MIN,quickDates} from '../src/lib.js';
 test('keyboard inset from visualViewport',()=>{
   assert.deepEqual(kbMetrics(800,{height:480,offsetTop:0,scale:1}),{height:480,top:0,inset:320});
   // iOS panned the visual viewport down 40px to reveal the field: the covered part shrinks by 40
@@ -25,4 +25,11 @@ test('reveal: tall block never pushes its own top out of view',()=>{
 });
 test('reveal respects a panned visual viewport (band starts below 0)',()=>{
   assert.equal(revealDelta({top:90,bottom:150},{top:60,bottom:500},{top:100,bottom:420}),-22);
+});
+
+test('quick dates: today, yesterday, then weekday + day number',()=>{
+  const q=quickDates('2026-12-17');
+  assert.equal(q.length,7);assert.deepEqual(q.slice(0,2).map(x=>x.label),['Today','Yesterday']);
+  assert.equal(q[2].label,'Tue 15');assert.equal(q[2].d,'2026-12-15');assert.equal(q[6].d,'2026-12-11');
+  assert.equal(quickDates('2027-01-02')[3].d,'2026-12-30');   // crosses the year end
 });

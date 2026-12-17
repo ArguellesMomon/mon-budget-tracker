@@ -1,6 +1,6 @@
-import {useState,useEffect,useMemo,useRef,useCallback} from 'react';
+import {useState,useEffect,useMemo,useRef,useCallback,createContext,useContext} from 'react';
 import {Utensils,Bus,BookOpen,ShoppingBag,Receipt,Gamepad2,Wallet,CirclePlus,HeartPulse,House,Gift,Coffee,Car,Shirt,Smartphone,PiggyBank,Tag,Banknote,CreditCard,Plus,X,Search,ChevronLeft,ChevronRight,Eye,EyeOff,Sun,Moon,LogOut,PieChart,List,Settings,Trash2,Loader2,TrendingDown,TrendingUp,CalendarDays,CalendarCheck,Gauge,Palette,Flame,ArrowUpRight,ArrowDownLeft,ArrowUp,Download,TriangleAlert,Check,Undo2,Sparkles,Percent,Repeat} from 'lucide-react';
-import {ymd,pd,TODAY,addD,rng,shift,nDays,round2,sum,exp,inc,balance,cleanAmt,fmtAmt,stats,weekdayAvg,buckets,kbMetrics,revealDelta,KB_MIN} from './lib.js';
+import {ymd,pd,TODAY,addD,rng,shift,nDays,round2,sum,exp,inc,balance,cleanAmt,fmtAmt,stats,weekdayAvg,buckets,kbMetrics,revealDelta,KB_MIN,quickDates} from './lib.js';
 
 const IC={utensils:Utensils,bus:Bus,'book-open':BookOpen,'shopping-bag':ShoppingBag,receipt:Receipt,'gamepad-2':Gamepad2,wallet:Wallet,'circle-plus':CirclePlus,'heart-pulse':HeartPulse,house:House,gift:Gift,coffee:Coffee,car:Car,shirt:Shirt,smartphone:Smartphone,'piggy-bank':PiggyBank,banknote:Banknote,'credit-card':CreditCard,tag:Tag};
 const WICONS=['wallet','piggy-bank','smartphone','banknote','credit-card'];
@@ -28,10 +28,17 @@ const niceMax=v=>{const p=10**Math.floor(Math.log10(v))/2;return Math.ceil(v/p)*
 const isText=el=>!!el&&/^(INPUT|TEXTAREA)$/.test(el.tagName);
 function useViewport(){
   useEffect(()=>{
-    const root=document.documentElement,vv=window.visualViewport;let timers=[],last='';
+    const root=document.documentElement,vv=window.visualViewport;let timers=[],last='',prev=0,kt,streak=0,lastChange=-1e9;
     const band=()=>{const m=kbMetrics(innerHeight,vv);return m?{top:m.top,bottom:m.top+m.height}:{top:0,bottom:innerHeight}};
     const sync=()=>{
       const m=isText(document.activeElement)?kbMetrics(innerHeight,vv):null,open=!!m&&m.inset>KB_MIN;
+      const inset=open?m.inset:0;
+      if(inset!==prev){   // glide when the size jumps in ONE step (iOS); track instantly when it streams every frame
+        const now=performance.now();streak=now-lastChange<100?streak+1:0;lastChange=now;
+        if(streak>=2){root.classList.remove('kbj')}
+        else if(Math.abs(inset-prev)>60&&streak===0){root.classList.add('kbj');clearTimeout(kt);kt=setTimeout(()=>root.classList.remove('kbj'),460)}
+      }
+      prev=inset;
       root.classList.toggle('kb',open);
       for(const [k,v] of [['--kb',open&&m.inset],['--vvh',open&&m.height],['--vvt',open&&m.top]])v===false?root.style.removeProperty(k):root.style.setProperty(k,v+'px');
       if(open&&(scrollY||scrollX))scrollTo(0,0);
@@ -43,14 +50,22 @@ function useViewport(){
       const d=revealDelta((el.closest('.field,.pw,.amtw')||el).getBoundingClientRect(),sc.getBoundingClientRect(),band());
       if(d)sc.scrollTop+=d;
     };
-    const run=()=>{sync();reveal()};
-    const burst=ds=>{timers.forEach(clearTimeout);timers=ds.map(d=>setTimeout(run,d))};
+    let rt;const revealSoon=()=>{clearTimeout(rt);rt=setTimeout(reveal,320)};   // once, after the keyboard has settled
+    const run=()=>{sync();revealSoon()};
+    const burst=ds=>{timers.forEach(clearTimeout);timers=ds.map(d=>setTimeout(sync,d));revealSoon()};
+    // A tap on empty space closes the keyboard. 'click' only fires for taps, never for swipes, so scrolling a
+    // sheet, the chat or a page keeps the keyboard open.
+    const onTap=e=>{const a=document.activeElement;if(isText(a)&&!e.target.closest('input,textarea,select,button,label,a,.amtw'))a.blur()};
     const onIn=()=>burst([0,60,160,320,520]);
     const onOut=()=>burst([60,260,500]);
     const onScroll=()=>{if(root.classList.contains('kb')&&(scrollY||scrollX))scrollTo(0,0)};
-    addEventListener('focusin',onIn);addEventListener('focusout',onOut);addEventListener('scroll',onScroll,{passive:true});
+    // iOS Safari ignores user-scalable=no, so block pinch / double-tap zoom explicitly.
+    const noZoom=e=>e.preventDefault(),multi=e=>{if(e.touches.length>1)e.preventDefault()},wheel=e=>{if(e.ctrlKey)e.preventDefault()};
+    ['gesturestart','gesturechange','gestureend'].forEach(t=>document.addEventListener(t,noZoom));
+    document.addEventListener('touchmove',multi,{passive:false});document.addEventListener('wheel',wheel,{passive:false});
+    addEventListener('focusin',onIn);addEventListener('focusout',onOut);addEventListener('click',onTap);addEventListener('scroll',onScroll,{passive:true});
     vv?.addEventListener('resize',run);vv?.addEventListener('scroll',sync);
-    return()=>{timers.forEach(clearTimeout);removeEventListener('focusin',onIn);removeEventListener('focusout',onOut);removeEventListener('scroll',onScroll);vv?.removeEventListener('resize',run);vv?.removeEventListener('scroll',sync)};
+    return()=>{['gesturestart','gesturechange','gestureend'].forEach(t=>document.removeEventListener(t,noZoom));document.removeEventListener('touchmove',multi);document.removeEventListener('wheel',wheel);timers.forEach(clearTimeout);clearTimeout(rt);clearTimeout(kt);removeEventListener('click',onTap);removeEventListener('focusin',onIn);removeEventListener('focusout',onOut);removeEventListener('scroll',onScroll);vv?.removeEventListener('resize',run);vv?.removeEventListener('scroll',sync)};
   },[]);
 }
 function useSwipe(left,right){const s=useRef(null);return{
@@ -100,11 +115,12 @@ function Login({onIn}){
 }
 
 function Main({onOut,theme,setTheme}){
-  const [D,setD]=useState(null),[tab,setTab]=useState('home'),[sh,setSh]=useState(null),[err,setErr]=useState(''),[toast,setToast]=useState(null);
+  const [D,setD]=useState(null),[fresh,setFresh]=useState(null),[tab,setTab]=useState('home'),[sh,setSh]=useState(null),[err,setErr]=useState(''),[toast,setToast]=useState(null);
   const load=useCallback(()=>api('/api/data?today='+TODAY()).then(d=>setD({...d,categories:d.categories.filter(c=>c.kind==='expense')})).catch(e=>e.status===401?onOut():setErr(e.message)),[]);
   useEffect(()=>{load();const v=()=>document.visibilityState==='visible'&&load();document.addEventListener('visibilitychange',v);return()=>document.removeEventListener('visibilitychange',v)},[]);
   const say=(msg,undo)=>{const id=Date.now();setToast({msg,undo,id});setTimeout(()=>setToast(t=>t&&t.id===id?null:t),5000)};
   const op=async(t,a,row)=>{const r=await api('/api/data',{t,a,row});
+    if(t==='transactions'&&a==='ins'){setFresh(r.id);setTimeout(()=>setFresh(null),2200)}
     if(t==='transactions')setD(d=>({...d,transactions:a==='ins'?[...d.transactions,r]:a==='upd'?d.transactions.map(x=>x.id===r.id?r:x):d.transactions.filter(x=>x.id!==row.id)}));
     else await load()};
   const del=async x=>{try{await op('transactions','del',x);say('Deleted',async()=>{try{await op('transactions','ins',x);say('Restored')}catch(e){say(e.message)}})}catch(e){say(e.message);load()}};
@@ -112,17 +128,18 @@ function Main({onOut,theme,setTheme}){
   const S=useMemo(()=>D&&{...D,transactions:[...D.transactions].sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id),cm:Object.fromEntries(D.categories.map(c=>[c.id,c])),wm:Object.fromEntries(D.wallets.map(w=>[w.id,w]))},[D]);
   if(!S)return <div className="login">{err?<div className="err" style={{margin:'auto'}}>{err}</div>:<div style={{margin:'auto',width:'100%',maxWidth:560,display:'flex',flexDirection:'column',gap:14}}><div className="sk" style={{height:150}}/><div className="sk" style={{height:60}}/><div className="sk" style={{height:200}}/></div>}</div>;
   const open=(type,row,preset)=>setSh({type,row,preset});
+  const goTab=t=>{const o=['home','activity','insights','settings'];document.documentElement.dataset.dir=o.indexOf(t)>=o.indexOf(tab)?'f':'b';setTab(t)};
   const tabs=[['home','Home',House],['activity','Activity',List],null,['insights','Insights',PieChart],['settings','Settings',Settings]];
-  return <>
-    {tab==='home'&&<Home S={S} open={open} go={setTab} del={del}/>}
+  return <Fresh.Provider value={fresh}>
+    {tab==='home'&&<Home S={S} open={open} go={goTab} del={del}/>}
     {tab==='activity'&&<Activity S={S} open={open} del={del}/>}
     {tab==='insights'&&<Insights S={S}/>}
     {tab==='settings'&&<SettingsTab S={S} open={open} op={op} theme={theme} setTheme={setTheme} logout={logout}/>}
-    <nav className="tabs">{tabs.map(t=>t?<button key={t[0]} className={'tab'+(tab===t[0]?' on':'')} onClick={()=>setTab(t[0])} aria-label={t[1]}>{(I=><I size={24}/>)(t[2])}{t[1]}</button>:<button key="add" className="add" onClick={()=>open('tx')} aria-label="Add transaction"><Plus size={28} strokeWidth={2.8}/></button>)}</nav>
+    <nav className="tabs">{tabs.map(t=>t?<button key={t[0]} className={'tab'+(tab===t[0]?' on':'')} onClick={()=>goTab(t[0])} aria-label={t[1]}>{(I=><I size={24}/>)(t[2])}{t[1]}</button>:<button key="add" className="add" onClick={()=>open('tx')} aria-label="Add transaction"><Plus size={28} strokeWidth={2.8}/></button>)}</nav>
     {toast&&<div className="toast" key={toast.id} role="status"><Check size={18}/>{toast.msg}{toast.undo&&<button onClick={()=>{toast.undo();setToast(null)}}><Undo2 size={16} style={{display:'inline',verticalAlign:'-3px'}}/> Undo</button>}</div>}
     {sh&&<SheetFor sh={sh} S={S} op={op} say={say} close={()=>setSh(null)}/>}
     <Companion S={S} tab={tab}/>
-  </>;
+  </Fresh.Provider>;
 }
 
 const SUGGEST=['Magkano pa ang natitira ko?','Saan ako pinakamaraming gumastos?','Paano ako makakatipid this week?'];
@@ -139,7 +156,7 @@ function Companion({S,tab}){
   return <div className={'companion-wrap'+(out?' out':'')} onClick={shut}><section className={'companion'+(dg?' drag':'')} style={dy?{transform:`translateY(${dy}px)`}:null} role="dialog" aria-label="Bogart AI assistant" onClick={e=>e.stopPropagation()}>
     <header className="shtop" onTouchStart={e=>{y0.current=e.touches[0].clientY;setDg(true)}} onTouchMove={e=>setDy(Math.max(0,e.touches[0].clientY-y0.current))} onTouchEnd={()=>{setDg(false);dy>110?shut():setDy(0)}}>
       <div className="grab"/><div className="companion-head"><span className="companion-mark"><Sparkles size={18}/></span><div className="grow"><b>Bogart</b><small>Kuripot friend</small></div><button className="ib" onClick={shut} aria-label="Close assistant"><X size={20}/></button></div></header>
-    <div className="companion-messages" ref={msgs} onPointerDown={e=>{if(isText(document.activeElement)&&!e.target.closest('button'))document.activeElement.blur()}}>
+    <div className="companion-messages" ref={msgs}>
       {!chat.length&&<><p className="bubble model">Uy, ako si Bogart. Kwentuhan tayo tungkol sa budget mo. Tanong ka lang, tutulungan kitang bantayan ang gastos.</p><div className="sugg">{SUGGEST.map(x=><button key={x} className="chip" onClick={()=>ask(x)}>{x}</button>)}</div></>}
       {chat.map((m,i)=><p key={i} className={'bubble '+m.role}>{m.text}</p>)}
       {chatBusy&&<p className="bubble model typing" aria-label="Bogart is typing"><i/><i/><i/></p>}</div>
@@ -159,13 +176,15 @@ function SwipeRow({children,onDel}){
   const fire=()=>{setX(-600);setGone(true);setTimeout(onDel,280)};
   const end=()=>{if(st.current.l!=='h')return;setDrag(false);x<-180?fire():setX(x<-48?-96:0)};
   return <div className="sw" style={gone?{maxHeight:0,opacity:0}:{maxHeight:90}}>
-    <button className="swd" style={{opacity:x<0?1:0}} onClick={fire} aria-label="Delete"><Trash2 size={22}/></button>
+    <button className="swd" style={{opacity:x<0?1:0}} onClick={fire} aria-label="Delete"><Trash2 size={22} style={{transform:`scale(${Math.min(1,.45+(-x)/110)})`,transition:drag?'none':'transform .3s var(--spring)'}}/></button>
     <div className="swc" onTouchStart={start} onTouchMove={move} onTouchEnd={end} onTouchCancel={end} onClickCapture={e=>{if(x!==0){e.stopPropagation();setX(0)}}} style={{transform:`translateX(${x}px)`,transition:drag?'none':'transform .35s var(--ease)'}}>{children}</div></div>;
 }
+const Fresh=createContext(null);
 function Row({x,S,onClick,i,del}){
+  const fresh=useContext(Fresh);
   const c=S.cm[x.category_id],isI=x.kind==='income',w=S.wallets.length>1&&S.wm[x.wallet_id]?.name;
   const col=isI?'#2cff8a':c?.color||'#8e8e93',sub=[!isI&&x.note&&c?.name,w].filter(Boolean).join(' · ');
-  return <div className="stg" style={{'--d':Math.min(i,10)}}><SwipeRow onDel={()=>del(x)}><button className="row" onClick={onClick}>
+  return <div className="stg" style={{'--d':Math.min(i,10)}}><SwipeRow onDel={()=>del(x)}><button className={'row'+(fresh===x.id?' fresh':'')} onClick={onClick}>
     <span className="bub" style={{background:col+'24',color:isI?'var(--pri)':col}}>{isI?<ArrowDownLeft size={20}/>:<Ic n={c?.icon}/>}</span>
     <span className="grow"><b style={{fontWeight:600}}>{x.note||(isI?'Allowance':c?.name||'Uncategorized')}</b>{sub&&<span className="lbl">{sub}</span>}</span>
     <span className={'amt'+(isI?' inc':'')}>{isI?'+':''}{peso(x.amount)}</span></button></SwipeRow></div>;
@@ -180,23 +199,24 @@ function Home({S,open,go,del}){
   const P=T.filter(x=>x.date>=f&&x.date<=t),spent=sum(exp(P)),bal=balance(T),avail=bal+spent,pct=avail>0?Math.min(spent/avail,1):spent>0?1:0;
   const dl=nDays(td,t),perDay=bal>0?bal/dl:0,avg=spent/nDays(f,td),run=avg>0&&bal>0?bal/avg:null,none=!T.some(x=>x.kind==='income');
   const stat=none?{c:'',t:'Add your first allowance',f:()=>open('tx',null,'income')}:bal<=0?{c:'bad',t:'Out of money'}:run!==null&&run<dl?{c:'warn',t:`Lasts ~${Math.floor(run)}d, ${dl}d to go`}:{c:'',t:`On track · ${dl}d left`};
+  const [m,setM]=useState(false);useEffect(()=>{const t=requestAnimationFrame(()=>setM(true));return()=>cancelAnimationFrame(t)},[]);
   const R=2*Math.PI*44,bud=C.filter(c=>c.budget>0),ringC=pct>=1?'#ff4d6a':pct>.85?'#ffb020':undefined;
   return <div className="scr"><div className="col">
     <div className="top"><h1>{label(user.period,f,t,td)}</h1></div>
     <div className="hero"><div style={{minWidth:0}}><div className="lbl">Money left</div><div className="big"><Num v={bal}/></div>
       <button className={'pill '+stat.c} onClick={stat.f}>{stat.c==='bad'||stat.c==='warn'?<TriangleAlert size={15}/>:<Sparkles size={15}/>}{stat.t}</button></div>
-      <div style={{position:'relative',flex:'none'}}><svg className="ring" width="96" height="96" viewBox="0 0 100 100"><circle className="tr" cx="50" cy="50" r="44"/><circle className="pr" cx="50" cy="50" r="44" style={ringC?{stroke:ringC}:null} strokeDasharray={R} strokeDashoffset={R*(1-pct)}/></svg><div className="rc">{Math.round(pct*100)}%</div></div></div>
+      <div style={{position:'relative',flex:'none'}}><svg className="ring" width="96" height="96" viewBox="0 0 100 100"><circle className="tr" cx="50" cy="50" r="44"/><circle className="pr" cx="50" cy="50" r="44" style={ringC?{stroke:ringC}:null} strokeDasharray={R} strokeDashoffset={m?R*(1-pct):R}/></svg><div className="rc">{Math.round(pct*100)}%</div></div></div>
     <div className="qas"><button className="qa p" onClick={()=>open('tx',null,'income')}><ArrowDownLeft size={20}/>Add allowance</button><button className="qa" onClick={()=>open('tx')}><ArrowUpRight size={20}/>Add expense</button></div>
     <div className="grid">
-      <Kpi d={1} icon={Gauge} color="#2cff8a" label="Per day left">{peso(Math.round(perDay))}</Kpi>
-      <Kpi d={2} icon={CalendarDays} color="#00d4ff" label="Today">{peso(sum(exp(T.filter(x=>x.date===td))))}</Kpi>
-      <Kpi d={3} icon={TrendingDown} color="#ffb020" label="Spent">{peso(spent)}</Kpi></div>
+      <Kpi d={1} icon={Gauge} color="#2cff8a" label="Per day left"><Num v={Math.round(perDay)}/></Kpi>
+      <Kpi d={2} icon={CalendarDays} color="#00d4ff" label="Today"><Num v={sum(exp(T.filter(x=>x.date===td)))}/></Kpi>
+      <Kpi d={3} icon={TrendingDown} color="#ffb020" label="Spent"><Num v={spent}/></Kpi></div>
     <div className="sec">Wallets</div>
     <div className="hs">{W.map(w=>{const b=balance(T,w.id);return <button className="wc" key={w.id} onClick={()=>open('wallet',w)}><span className="bub" style={{width:34,height:34,borderRadius:11,background:'color-mix(in srgb,var(--pri) 16%,transparent)',color:'var(--pri)'}}><Ic n={w.icon} size={18}/></span><span className="lbl">{w.name}</span><b style={{fontSize:19,letterSpacing:-.4}} className={b<0?'neg':''}>{peso(b)}</b></button>})}
       <button className="wc" onClick={()=>open('wallet')} style={{justifyContent:'center',alignItems:'center',minWidth:90,color:'var(--pri)',borderStyle:'dashed'}}><Plus size={24}/><span className="lbl" style={{color:'var(--pri)'}}>Wallet</span></button></div>
     {bud.length>0&&<><div className="sec">Budgets</div><div className="card" style={{display:'flex',flexDirection:'column',gap:16}}>{bud.map(c=>{const s=sum(exp(P).filter(x=>x.category_id===c.id)),r=s/c.budget;
       return <div key={c.id} style={{display:'flex',flexDirection:'column',gap:8}}><div style={{display:'flex',alignItems:'center',gap:10}}><span className="bub" style={{width:32,height:32,borderRadius:10,background:c.color+'24',color:c.color}}><Ic n={c.icon} size={16}/></span><span className="grow" style={{fontWeight:600}}>{c.name}</span><span className="lbl">{peso(s)} / {peso(c.budget)}</span></div>
-      <div className="bar"><i style={{width:Math.min(r,1)*100+'%',background:r>1?'var(--bad)':r>.8?'var(--warn)':c.color}}/></div></div>})}</div></>}
+      <div className="bar"><i style={{width:m?Math.min(r,1)*100+'%':'0%',background:r>1?'var(--bad)':r>.8?'var(--warn)':c.color}}/></div></div>})}</div></>}
     <div className="sec">Recent<button className="link" onClick={()=>go('activity')}>See all</button></div>
     {T.length?<Groups list={T.slice(0,12)} S={S} open={open} del={del}/>:<Empty icon={Banknote} text="Nothing yet. Add your allowance to begin."/>}
   </div></div>;
@@ -245,12 +265,12 @@ function Insights({S}){
       {st.received>0&&<span className="pill"><PiggyBank size={15}/>Saved {peso(st.saved)}</span>}</div></div>
       {B.length>1&&<svg width="104" height="64" viewBox="0 0 104 64" style={{flex:'none',alignSelf:'flex-end'}} aria-hidden="true">{B.map((b,i)=>{const w=104/B.length,h=Math.max(b.e/Math.max(1,...B.map(x=>x.e))*58,b.e?3:1.5);return <rect key={b.key} className="gb" x={i*w+w*.16} y={62-h} width={w*.68} height={h} rx="2.5" fill="var(--rg,#fff)" opacity={b.e?.9:.25} style={{animationDelay:i*22+'ms'}}/>})}</svg>}</div>
     <div className="grid">
-      <Kpi d={1} icon={ArrowDownLeft} color="#2cff8a" label="Received">{peso(st.received)}</Kpi>
-      <Kpi d={2} icon={PiggyBank} color={st.saved<0?'#ff4d6a':'#00d4ff'} label="Saved">{peso(st.saved)}</Kpi>
+      <Kpi d={1} icon={ArrowDownLeft} color="#2cff8a" label="Received"><Num v={st.received}/></Kpi>
+      <Kpi d={2} icon={PiggyBank} color={st.saved<0?'#ff4d6a':'#00d4ff'} label="Saved"><Num v={st.saved}/></Kpi>
       <Kpi d={3} icon={Percent} color="#b388ff" label="Savings rate">{st.rate===null?'–':Math.round(st.rate*100)+'%'}</Kpi>
-      <Kpi d={4} icon={TrendingDown} color="#ffb020" label="Daily avg">{peso(Math.round(st.avg))}</Kpi>
+      <Kpi d={4} icon={TrendingDown} color="#ffb020" label="Daily avg"><Num v={Math.round(st.avg)}/></Kpi>
       <Kpi d={5} icon={CalendarCheck} color="#5eead4" label="No-spend">{st.noSpend}</Kpi>
-      <Kpi d={6} icon={Flame} color="#ff6b9d" label="Largest">{peso(st.largest)}</Kpi></div>
+      <Kpi d={6} icon={Flame} color="#ff6b9d" label="Largest"><Num v={st.largest}/></Kpi></div>
     {!L.length?<Empty icon={PieChart} text="No activity in this period"/>:<>
     {tips.length>0&&<div className="card stg" style={{padding:'6px 16px'}}>{tips.map((x,i)=><div className="ins" key={i}><span className="kic" style={{background:'color-mix(in srgb,var(--pri) 16%,transparent)',color:'var(--pri)',margin:0}}><x.i size={18}/></span>{x.t}</div>)}</div>}
     {Bl.length>1&&st.received>0&&<div className="card stg"><div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',marginBottom:10,gap:8}}><span className="lbl">{pt2?Bl[sl].full:'Spent vs received'}</span>{pt2?<span style={{fontWeight:700,fontSize:14}}><span className="neg">{peso(pt2.e)}</span> · <span className="inc">{peso(pt2.i)}</span></span>:<span className="lbl" style={{display:'flex',gap:10}}><span><span className="neg">●</span> Spent</span><span><span className="inc">●</span> Received</span></span>}</div>
@@ -323,7 +343,7 @@ function Field({f,v,set}){
     case'chips':return <div className="chips">{f.opts(v).map(c=><button type="button" key={c.id} className={'chip'+(val===c.id?' on':'')} style={{'--c':c.color}} onClick={()=>set(f.k,c.id)}><span style={{color:val===c.id?'#06130b':c.color}}><Ic n={c.icon} size={16}/></span>{c.name}</button>)}</div>;
     case'icons':return <div className="igrid">{(f.set||Object.keys(IC)).map(n=><button type="button" key={n} className={'ig'+(val===n?' on':'')} onClick={()=>set(f.k,n)} aria-label={n}><Ic n={n}/></button>)}</div>;
     case'colors':return <div className="igrid">{COLORS.map(c=><button type="button" key={c} className={'sww'+(val===c?' on':'')} style={{background:c}} onClick={()=>set(f.k,c)} aria-label={c}/>)}</div>;
-    case'date':return <div style={{display:'flex',flexDirection:'column',gap:8}}>{f.quick&&<div className="chips" style={{margin:0,padding:0}}>{[['Today',TODAY()],['Yesterday',addD(TODAY(),-1)]].map(([l,d])=><button type="button" key={l} className={'chip'+(val===d?' on':'')} onClick={()=>set(f.k,d)}>{l}</button>)}</div>}<input className="inp" type="date" value={val} max={f.quick?TODAY():undefined} onChange={e=>set(f.k,e.target.value)} style={{minWidth:0}}/></div>;
+    case'date':return <div style={{display:'flex',flexDirection:'column',gap:8}}>{f.quick&&<div className="chips tight">{quickDates(TODAY()).map(q=><button type="button" key={q.d} className={'chip'+(val===q.d?' on':'')} onClick={()=>set(f.k,q.d)}>{q.label}</button>)}</div>}<input className="inp" type="date" value={val} max={f.quick?TODAY():undefined} onChange={e=>set(f.k,e.target.value)} style={{minWidth:0}}/></div>;
     case'money':return <input className="inp" inputMode="decimal" placeholder={f.ph||'0'} value={fmtAmt(val??'')} onChange={e=>set(f.k,cleanAmt(e.target.value))} enterKeyHint="done"/>;
     default:return <input className="inp" placeholder={f.ph} value={val??''} onChange={e=>set(f.k,e.target.value)} enterKeyHint="done" autoCapitalize="sentences" maxLength={f.max||80}/>}})();
   return <div className="field"><span className="lbl">{f.label}</span>{body}</div>;
@@ -339,7 +359,7 @@ function FormSheet({title,fields,init,onSave,onDelete,warn,close}){
   return <div className={'scrim'+(out?' out':'')} onClick={shut}><div className={'sheet'+(dg?' drag':'')} style={dy?{transform:`translateY(${dy}px)`}:null} role="dialog" aria-label={title} onClick={e=>e.stopPropagation()}>
     <div className="shtop" onTouchStart={e=>{y0.current=e.touches[0].clientY;setDg(true)}} onTouchMove={e=>setDy(Math.max(0,e.touches[0].clientY-y0.current))} onTouchEnd={()=>{setDg(false);dy>110?shut():setDy(0)}}>
       <div className="grab"/><div className="sh-h"><b>{title}</b><button className="ib" onClick={shut} aria-label="Close"><X size={20}/></button></div></div>
-    <div className={'sh-b'+(shake?' shake':'')} onPointerDown={e=>{if(isText(document.activeElement)&&!e.target.closest('input,button,select,textarea,label'))document.activeElement.blur()}} onKeyDown={e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();submit()}}}>
+    <div className={'sh-b'+(shake?' shake':'')} onKeyDown={e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();submit()}}}>
       {fields.filter(f=>!f.show||f.show(v)).map(f=><Field key={f.k} f={f} v={v} set={set}/>)}{err&&<div className="err" role="alert">{err}</div>}</div>
     <div className="sh-f"><button className="btn" onClick={submit} disabled={busy}>{busy?<Loader2 className="spin" size={20}/>:'Save'}</button>
       {onDelete&&(ask?<><div className="hint">{warn||'This cannot be undone.'}</div><button className="btn red" disabled={busy} onClick={()=>run(onDelete)}><Trash2 size={18}/>Confirm delete</button></>:<button className="btn red" onClick={()=>setAsk(true)}><Trash2 size={18}/>Delete</button>)}</div>

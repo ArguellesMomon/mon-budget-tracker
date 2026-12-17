@@ -56,4 +56,8 @@ export const revealDelta=(el,box,band,pad=12)=>{
 };
 // Keyboard counts as open only when a text field is focused and a real chunk of the screen is covered
 // (ignores the stale ~24px offset iOS 26 reports after the keyboard closes, and hardware keyboards).
-export const KB_MIN=60;
+export const KB_MIN=40;
+
+// Quick date picks for back-filling entries: Today, Yesterday, then "Mon 15", ...
+export const quickDates=(today,n=7)=>Array.from({length:n},(_,i)=>{const d=addD(today,-i),dt=pd(d);
+  return{d,label:i===0?'Today':i===1?'Yesterday':['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][dt.getDay()]+' '+dt.getDate()}});

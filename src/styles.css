@@ -113,7 +113,7 @@ select.inp{padding-right:34px;font-weight:600;background-image:linear-gradient(4
 .ib svg,.ig svg,.add svg{display:block;margin:auto}
 .ib svg,.ig svg{width:20px;height:20px}.add svg{width:28px;height:28px}
 .sh-h .ib{width:44px;height:44px;min-width:44px;min-height:44px}
-.scrim{padding-bottom:var(--sb)}
+.scrim{}
 .sheet{max-height:calc(94dvh - env(safe-area-inset-top));max-height:calc(94vh - env(safe-area-inset-top))}
 .tabs{padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,env(safe-area-inset-right))}
 [data-theme=light]{--bg:#eef5f0;--card:#fbfefc;--line:#dce9e1;--fill:#e5f0e9;--pri:#00a85a;--pri2:#00d777;--sh:0 1px 2px #07140c0a,0 12px 28px -20px #07140c55}
@@ -128,7 +128,7 @@ select.inp{padding-right:34px;font-weight:600;background-image:linear-gradient(4
 @keyframes pulse{50%{box-shadow:0 0 0 9px color-mix(in srgb,var(--pri) 0%,transparent),0 10px 26px -6px var(--glow)}}
 @keyframes shake{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
 @keyframes toast{from{opacity:0;transform:translateY(24px) scale(.94)}}@keyframes shim{to{background-position:-200% 0}}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .kb .companion{bottom:8px;height:min(540px,calc(100% - 16px));max-height:calc(100% - 16px);right:10px}
 .kb .companion-fab{display:none}
 .ai-card{padding:16px;display:flex;flex-direction:column;gap:12px;border-radius:20px}
@@ -178,3 +178,38 @@ body{position:fixed;inset:0;width:100%}
 .hs{scroll-padding-left:16px}
 .scr{padding-bottom:104px}
 .kb .scr{padding-bottom:calc(var(--kb) + 28px)}
+
+/* ---- Chips: horizontal-only scrolling (the selected chip scales up and used to make the row scroll vertically) ---- */
+.chips,.hs{overflow-y:hidden;overscroll-behavior-x:contain}
+.chips.tight{margin:0;padding:4px 2px}
+.chip{transition:transform .35s var(--spring),background .25s,color .25s,box-shadow .25s}
+
+/* ---- Native-app feel: no zoom, no selection, no callouts ---- */
+*{touch-action:pan-x pan-y;-webkit-touch-callout:none}
+html,body,button,input,select,textarea{touch-action:pan-x pan-y}
+.shtop{touch-action:none}.swc{touch-action:pan-y}
+body{-webkit-user-select:none;user-select:none}
+input,textarea,.bubble{-webkit-user-select:text;user-select:text}
+svg,img{-webkit-user-drag:none}
+
+/* ---- Motion ---- */
+.scr{animation:slideF .5s var(--ease) both}
+[data-dir=b] .scr{animation-name:slideB}
+.sh-b>:nth-child(1){animation-delay:0.035s}.sh-b>:nth-child(2){animation-delay:0.070s}.sh-b>:nth-child(3){animation-delay:0.105s}.sh-b>:nth-child(4){animation-delay:0.140s}.sh-b>:nth-child(5){animation-delay:0.175s}.sh-b>:nth-child(6){animation-delay:0.210s}.sh-b>:nth-child(7){animation-delay:0.245s}.sh-b>:nth-child(8){animation-delay:0.280s}.sh-b>:nth-child(9){animation-delay:0.315s}
+.sh-b>*{animation:rise .5s var(--ease) backwards}
+.row.fresh{animation:flash 1.9s ease-out}
+.toast:after{content:"";position:absolute;left:16px;right:16px;bottom:5px;height:3px;border-radius:3px;background:var(--pri);opacity:.55;transform-origin:left;animation:drain 5s linear forwards}
+.empty span{animation:bob 3.4s ease-in-out infinite}
+.btn.send:not(:disabled){animation:pop .35s var(--spring)}
+.kpi,.card,.qa,.wc{transition:transform .3s var(--spring),box-shadow .3s}
+.kpi:active,.wc:active{transform:scale(.97)}
+@keyframes slideF{from{opacity:0;transform:translateX(30px)}}@keyframes slideB{from{opacity:0;transform:translateX(-30px)}}
+@keyframes flash{from{background:color-mix(in srgb,var(--pri) 26%,var(--card))}}
+@keyframes drain{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+@keyframes bob{50%{transform:translateY(-5px)}}@keyframes pop{from{transform:scale(.6)}}
+
+/* Keyboard glide: only while the keyboard size jumps in one step (iOS). Per-frame resizes track instantly. */
+.kbj .scrim,.kbj .companion-wrap{transition:bottom var(--kbdur,.32s) var(--kbease,cubic-bezier(.22,.61,.36,1))}
+.kbj .scrim.out,.kbj .companion-wrap.out{transition:opacity .25s}
+.kbj .sheet:not(.drag){transition:transform .35s var(--ease),max-height var(--kbdur,.32s) var(--kbease,cubic-bezier(.22,.61,.36,1))}
+.kbj .companion:not(.drag){transition:transform .35s var(--ease),height var(--kbdur,.32s) var(--kbease,cubic-bezier(.22,.61,.36,1))}

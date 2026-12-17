@@ -15,3 +15,7 @@ Deploy
 3. Add the same environment variables, then deploy.
 
 iPhone: open the site in Safari, Share, Add to Home Screen. It then runs full-screen without Safari's bars.
+
+Notes
+- Pinch and double-tap zoom are disabled so the app behaves like a native one. iOS Safari ignores `user-scalable=no`, so the app also blocks the gesture events and sets `touch-action` itself.
+- Keyboard handling lives in `useViewport` in `src/App.jsx`; the geometry maths is in `src/lib.js` and covered by `npm test`.
