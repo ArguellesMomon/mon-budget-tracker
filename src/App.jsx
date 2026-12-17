@@ -1,6 +1,6 @@
 import {useState,useEffect,useMemo,useRef,useCallback} from 'react';
-import {Utensils,Bus,BookOpen,ShoppingBag,Receipt,Gamepad2,Wallet,CirclePlus,HeartPulse,House,Gift,Coffee,Car,Shirt,Smartphone,PiggyBank,Tag,Banknote,CreditCard,Plus,X,Search,ChevronLeft,ChevronRight,Eye,EyeOff,Sun,Moon,LogOut,PieChart,List,Settings,Trash2,Loader2,TrendingDown,TrendingUp,CalendarDays,CalendarCheck,Gauge,Palette,Flame,ArrowUpRight,ArrowDownLeft,ArrowUp,TriangleAlert,Check,Undo2,Sparkles,Percent,Repeat} from 'lucide-react';
-import {ymd,pd,TODAY,addD,rng,shift,nDays,round2,sum,exp,inc,balance,cleanAmt,fmtAmt,stats,weekdayAvg,buckets} from './lib.js';
+import {Utensils,Bus,BookOpen,ShoppingBag,Receipt,Gamepad2,Wallet,CirclePlus,HeartPulse,House,Gift,Coffee,Car,Shirt,Smartphone,PiggyBank,Tag,Banknote,CreditCard,Plus,X,Search,ChevronLeft,ChevronRight,Eye,EyeOff,Sun,Moon,LogOut,PieChart,List,Settings,Trash2,Loader2,TrendingDown,TrendingUp,CalendarDays,CalendarCheck,Gauge,Palette,Flame,ArrowUpRight,ArrowDownLeft,ArrowUp,Download,TriangleAlert,Check,Undo2,Sparkles,Percent,Repeat} from 'lucide-react';
+import {ymd,pd,TODAY,addD,rng,shift,nDays,round2,sum,exp,inc,balance,cleanAmt,fmtAmt,stats,weekdayAvg,buckets,kbMetrics,revealDelta,KB_MIN} from './lib.js';
 
 const IC={utensils:Utensils,bus:Bus,'book-open':BookOpen,'shopping-bag':ShoppingBag,receipt:Receipt,'gamepad-2':Gamepad2,wallet:Wallet,'circle-plus':CirclePlus,'heart-pulse':HeartPulse,house:House,gift:Gift,coffee:Coffee,car:Car,shirt:Shirt,smartphone:Smartphone,'piggy-bank':PiggyBank,banknote:Banknote,'credit-card':CreditCard,tag:Tag};
 const WICONS=['wallet','piggy-bank','smartphone','banknote','credit-card'];
@@ -18,16 +18,39 @@ const cf=new Intl.NumberFormat('en-PH',{notation:'compact',maximumFractionDigits
 const group=a=>{const m=[];a.forEach(x=>{const g=m[m.length-1];g&&g[0]===x.date?g[1].push(x):m.push([x.date,[x]])});return m};
 const niceMax=v=>{const p=10**Math.floor(Math.log10(v))/2;return Math.ceil(v/p)*p};
 
+// Keyboard handling for iOS Safari.
+// iOS never resizes the layout viewport for the keyboard: only the visual viewport shrinks, and iOS also
+// pans the page to reveal the field. So we (1) measure the covered area from visualViewport, (2) expose it as
+// CSS variables (--kb, --vvh) that sheets and the chat panel use, (3) zero the home-indicator padding while the
+// keyboard is up (env(safe-area-inset-bottom) does not drop by itself), and (4) scroll only the field's own
+// container, never the page. Values are read only while a text field is focused (iOS 26 reports a stale
+// visualViewport offset after the keyboard closes).
+const isText=el=>!!el&&/^(INPUT|TEXTAREA)$/.test(el.tagName);
 function useViewport(){
   useEffect(()=>{
-    const r=document.getElementById('root'),vv=window.visualViewport;
-    const field=()=>/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName);
-    const sync=()=>{const k=field();r.classList.toggle('kb',k);
-      if(k&&vv){r.style.height=vv.height+'px';r.style.top=vv.offsetTop+'px'}else{r.style.height='';r.style.top=''}};
-    const out=()=>setTimeout(()=>{sync();if(!field())window.scrollTo(0,0)},60);
-    addEventListener('focusin',sync);addEventListener('focusout',out);
-    vv?.addEventListener('resize',sync);vv?.addEventListener('scroll',sync);
-    return()=>{removeEventListener('focusin',sync);removeEventListener('focusout',out);vv?.removeEventListener('resize',sync);vv?.removeEventListener('scroll',sync)};
+    const root=document.documentElement,vv=window.visualViewport;let timers=[],last='';
+    const band=()=>{const m=kbMetrics(innerHeight,vv);return m?{top:m.top,bottom:m.top+m.height}:{top:0,bottom:innerHeight}};
+    const sync=()=>{
+      const m=isText(document.activeElement)?kbMetrics(innerHeight,vv):null,open=!!m&&m.inset>KB_MIN;
+      root.classList.toggle('kb',open);
+      for(const [k,v] of [['--kb',open&&m.inset],['--vvh',open&&m.height],['--vvt',open&&m.top]])v===false?root.style.removeProperty(k):root.style.setProperty(k,v+'px');
+      if(open&&(scrollY||scrollX))scrollTo(0,0);
+      const key=open?m.inset+'/'+m.height:'';if(key!==last){last=key;dispatchEvent(new Event('kbchange'))}
+    };
+    const reveal=()=>{
+      const el=document.activeElement;if(!isText(el)||!root.classList.contains('kb'))return;
+      const sc=el.closest('.sh-b,.scr,.login');if(!sc)return;
+      const d=revealDelta((el.closest('.field,.pw,.amtw')||el).getBoundingClientRect(),sc.getBoundingClientRect(),band());
+      if(d)sc.scrollTop+=d;
+    };
+    const run=()=>{sync();reveal()};
+    const burst=ds=>{timers.forEach(clearTimeout);timers=ds.map(d=>setTimeout(run,d))};
+    const onIn=()=>burst([0,60,160,320,520]);
+    const onOut=()=>burst([60,260,500]);
+    const onScroll=()=>{if(root.classList.contains('kb')&&(scrollY||scrollX))scrollTo(0,0)};
+    addEventListener('focusin',onIn);addEventListener('focusout',onOut);addEventListener('scroll',onScroll,{passive:true});
+    vv?.addEventListener('resize',run);vv?.addEventListener('scroll',sync);
+    return()=>{timers.forEach(clearTimeout);removeEventListener('focusin',onIn);removeEventListener('focusout',onOut);removeEventListener('scroll',onScroll);vv?.removeEventListener('resize',run);vv?.removeEventListener('scroll',sync)};
   },[]);
 }
 function useSwipe(left,right){const s=useRef(null);return{
@@ -77,7 +100,7 @@ function Login({onIn}){
 }
 
 function Main({onOut,theme,setTheme}){
-  const [D,setD]=useState(null),[tab,setTab]=useState('home'),[sh,setSh]=useState(null),[err,setErr]=useState(''),[toast,setToast]=useState(null),[assistant,setAssistant]=useState(false),[chat,setChat]=useState([]),[chatBusy,setChatBusy]=useState(false),[question,setQuestion]=useState(''),chatMessagesRef=useRef(null);
+  const [D,setD]=useState(null),[tab,setTab]=useState('home'),[sh,setSh]=useState(null),[err,setErr]=useState(''),[toast,setToast]=useState(null);
   const load=useCallback(()=>api('/api/data?today='+TODAY()).then(d=>setD({...d,categories:d.categories.filter(c=>c.kind==='expense')})).catch(e=>e.status===401?onOut():setErr(e.message)),[]);
   useEffect(()=>{load();const v=()=>document.visibilityState==='visible'&&load();document.addEventListener('visibilitychange',v);return()=>document.removeEventListener('visibilitychange',v)},[]);
   const say=(msg,undo)=>{const id=Date.now();setToast({msg,undo,id});setTimeout(()=>setToast(t=>t&&t.id===id?null:t),5000)};
@@ -87,10 +110,8 @@ function Main({onOut,theme,setTheme}){
   const del=async x=>{try{await op('transactions','del',x);say('Deleted',async()=>{try{await op('transactions','ins',x);say('Restored')}catch(e){say(e.message)}})}catch(e){say(e.message);load()}};
   const logout=async()=>{await api('/api/auth',{action:'logout'}).catch(()=>{});onOut()};
   const S=useMemo(()=>D&&{...D,transactions:[...D.transactions].sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id),cm:Object.fromEntries(D.categories.map(c=>[c.id,c])),wm:Object.fromEntries(D.wallets.map(w=>[w.id,w]))},[D]);
-  useEffect(()=>{const el=chatMessagesRef.current;if(el)el.scrollTo({top:el.scrollHeight,behavior:'smooth'})},[chat,chatBusy,assistant]);
   if(!S)return <div className="login">{err?<div className="err" style={{margin:'auto'}}>{err}</div>:<div style={{margin:'auto',width:'100%',maxWidth:560,display:'flex',flexDirection:'column',gap:14}}><div className="sk" style={{height:150}}/><div className="sk" style={{height:60}}/><div className="sk" style={{height:200}}/></div>}</div>;
   const open=(type,row,preset)=>setSh({type,row,preset});
-  const ask=async()=>{const q=question.trim();if(!q||chatBusy)return;const prior=chat.slice(-8);setQuestion('');setChat(c=>[...c,{role:'user',text:q}]);setChatBusy(true);try{const now=TODAY(),periodStart=addD(now,-6),recent=S.transactions.filter(x=>x.date>=periodStart&&x.date<=now),byCategory=S.categories.map(c=>({name:c.name,total:sum(recent.filter(x=>x.category_id===c.id&&x.kind==='expense'))})).filter(c=>c.total>0).sort((a,b)=>b.total-a.total).slice(0,8);const response=await api('/api/ai',{period:`current ${tab} view; last 7 days ${periodStart} to ${now}`,question:q,history:prior,summary:{activeScreen:tab,windowStart:periodStart,windowEnd:now,recentSpent:sum(exp(recent)),recentReceived:sum(inc(recent)),categoryTotals:byCategory,walletBalances:S.wallets.map(w=>({name:w.name,balance:balance(S.transactions,w.id)})),transactionCount:recent.length,visibleCharts:tab==='insights'?{series:'see Insights; summary values and category totals attached'}:'No chart currently visible'}});setChat(c=>[...c,{role:'model',text:response.analysis}])}catch(e){setChat(c=>[...c,{role:'model',text:e.message}])}finally{setChatBusy(false)}};
   const tabs=[['home','Home',House],['activity','Activity',List],null,['insights','Insights',PieChart],['settings','Settings',Settings]];
   return <>
     {tab==='home'&&<Home S={S} open={open} go={setTab} del={del}/>}
@@ -100,9 +121,33 @@ function Main({onOut,theme,setTheme}){
     <nav className="tabs">{tabs.map(t=>t?<button key={t[0]} className={'tab'+(tab===t[0]?' on':'')} onClick={()=>setTab(t[0])} aria-label={t[1]}>{(I=><I size={24}/>)(t[2])}{t[1]}</button>:<button key="add" className="add" onClick={()=>open('tx')} aria-label="Add transaction"><Plus size={28} strokeWidth={2.8}/></button>)}</nav>
     {toast&&<div className="toast" key={toast.id} role="status"><Check size={18}/>{toast.msg}{toast.undo&&<button onClick={()=>{toast.undo();setToast(null)}}><Undo2 size={16} style={{display:'inline',verticalAlign:'-3px'}}/> Undo</button>}</div>}
     {sh&&<SheetFor sh={sh} S={S} op={op} say={say} close={()=>setSh(null)}/>}
-    <button className="companion-fab" onClick={()=>setAssistant(v=>!v)} aria-label="Open Bogart AI assistant"><Sparkles size={21}/></button>
-    {assistant&&<section className="companion" aria-label="Bogart AI assistant"><header><span className="companion-mark"><Sparkles size={18}/></span><div className="grow"><b>Bogart</b><small>Kuripot friend · {tab}</small></div><button className="ib" onClick={()=>setAssistant(false)} aria-label="Close assistant"><X size={18}/></button></header><div className="companion-messages" ref={chatMessagesRef}>{!chat.length&&<p className="lbl">Uy, ako si Bogart. Kwentuhan tayo tungkol sa budget mo—tanong ka lang, tutulungan kitang bantayan ang gastos.</p>}{chat.map((m,i)=><p key={i} className={'bubble '+m.role}>{m.text}</p>)}{chatBusy&&<p className="lbl">Nag-iisip si Bogart…</p>}</div><form className="companion-form" onSubmit={e=>{e.preventDefault();ask()}}><input className="inp" value={question} onChange={e=>setQuestion(e.target.value)} placeholder="Tanong kay Bogart…" maxLength={1000}/><button className="btn" style={{width:48,flex:'none'}} aria-label="Send"><ArrowUp size={19}/></button></form><small className="companion-note">Budget summaries are sent to Google Gemini.</small></section>}
+    <Companion S={S} tab={tab}/>
   </>;
+}
+
+const SUGGEST=['Magkano pa ang natitira ko?','Saan ako pinakamaraming gumastos?','Paano ako makakatipid this week?'];
+function Companion({S,tab}){
+  const [open,setOpen]=useState(false),[chat,setChat]=useState([]),[chatBusy,setChatBusy]=useState(false),[question,setQuestion]=useState(''),[dy,setDy]=useState(0),[dg,setDg]=useState(false),[out,setOut]=useState(false);
+  const msgs=useRef(null),y0=useRef(0);
+  const toBottom=useCallback((smooth=true)=>{const el=msgs.current;if(el)el.scrollTo({top:el.scrollHeight,behavior:smooth?'smooth':'auto'})},[]);
+  useEffect(()=>{toBottom()},[chat,chatBusy,open]);
+  useEffect(()=>{const f=()=>setTimeout(()=>toBottom(false),30);addEventListener('kbchange',f);return()=>removeEventListener('kbchange',f)},[toBottom]);
+  const ask=async(text)=>{const q=String(text??question).trim();if(!q||chatBusy)return;const prior=chat.slice(-8);setQuestion('');setChat(c=>[...c,{role:'user',text:q}]);setChatBusy(true);try{const now=TODAY(),periodStart=addD(now,-6),recent=S.transactions.filter(x=>x.date>=periodStart&&x.date<=now),byCategory=S.categories.map(c=>({name:c.name,total:sum(recent.filter(x=>x.category_id===c.id&&x.kind==='expense'))})).filter(c=>c.total>0).sort((a,b)=>b.total-a.total).slice(0,8);const response=await api('/api/ai',{period:`current ${tab} view; last 7 days ${periodStart} to ${now}`,question:q,history:prior,summary:{activeScreen:tab,windowStart:periodStart,windowEnd:now,recentSpent:sum(exp(recent)),recentReceived:sum(inc(recent)),categoryTotals:byCategory,walletBalances:S.wallets.map(w=>({name:w.name,balance:balance(S.transactions,w.id)})),transactionCount:recent.length,visibleCharts:tab==='insights'?{series:'see Insights; summary values and category totals attached'}:'No chart currently visible'}});setChat(c=>[...c,{role:'model',text:response.analysis}])}catch(e){setChat(c=>[...c,{role:'model',text:e.message}])}finally{setChatBusy(false)}};
+  const shut=()=>{setOut(true);setTimeout(()=>{setOpen(false);setOut(false);setDy(0)},220)};
+  if(!open)return <button className="companion-fab" onClick={()=>setOpen(true)} aria-label="Open Bogart AI assistant"><Sparkles size={22}/></button>;
+  const can=question.trim()&&!chatBusy;
+  return <div className={'companion-wrap'+(out?' out':'')} onClick={shut}><section className={'companion'+(dg?' drag':'')} style={dy?{transform:`translateY(${dy}px)`}:null} role="dialog" aria-label="Bogart AI assistant" onClick={e=>e.stopPropagation()}>
+    <header className="shtop" onTouchStart={e=>{y0.current=e.touches[0].clientY;setDg(true)}} onTouchMove={e=>setDy(Math.max(0,e.touches[0].clientY-y0.current))} onTouchEnd={()=>{setDg(false);dy>110?shut():setDy(0)}}>
+      <div className="grab"/><div className="companion-head"><span className="companion-mark"><Sparkles size={18}/></span><div className="grow"><b>Bogart</b><small>Kuripot friend</small></div><button className="ib" onClick={shut} aria-label="Close assistant"><X size={20}/></button></div></header>
+    <div className="companion-messages" ref={msgs} onPointerDown={e=>{if(isText(document.activeElement)&&!e.target.closest('button'))document.activeElement.blur()}}>
+      {!chat.length&&<><p className="bubble model">Uy, ako si Bogart. Kwentuhan tayo tungkol sa budget mo. Tanong ka lang, tutulungan kitang bantayan ang gastos.</p><div className="sugg">{SUGGEST.map(x=><button key={x} className="chip" onClick={()=>ask(x)}>{x}</button>)}</div></>}
+      {chat.map((m,i)=><p key={i} className={'bubble '+m.role}>{m.text}</p>)}
+      {chatBusy&&<p className="bubble model typing" aria-label="Bogart is typing"><i/><i/><i/></p>}</div>
+    <form className="companion-form" onSubmit={e=>{e.preventDefault();ask()}}>
+      <input className="inp" value={question} onChange={e=>setQuestion(e.target.value)} placeholder="Tanong kay Bogart…" maxLength={1000} enterKeyHint="send" autoComplete="off" autoCapitalize="sentences" aria-label="Message Bogart"/>
+      <button className="btn send" disabled={!can} aria-label="Send"><ArrowUp size={20}/></button></form>
+    <small className="companion-note">Budget summaries are sent to Google Gemini.</small>
+  </section></div>;
 }
 
 function SwipeRow({children,onDel}){
@@ -135,12 +180,12 @@ function Home({S,open,go,del}){
   const P=T.filter(x=>x.date>=f&&x.date<=t),spent=sum(exp(P)),bal=balance(T),avail=bal+spent,pct=avail>0?Math.min(spent/avail,1):spent>0?1:0;
   const dl=nDays(td,t),perDay=bal>0?bal/dl:0,avg=spent/nDays(f,td),run=avg>0&&bal>0?bal/avg:null,none=!T.some(x=>x.kind==='income');
   const stat=none?{c:'',t:'Add your first allowance',f:()=>open('tx',null,'income')}:bal<=0?{c:'bad',t:'Out of money'}:run!==null&&run<dl?{c:'warn',t:`Lasts ~${Math.floor(run)}d, ${dl}d to go`}:{c:'',t:`On track · ${dl}d left`};
-  const R=2*Math.PI*46,bud=C.filter(c=>c.budget>0),ringC=pct>=1?'#ff4d6a':pct>.85?'#ffb020':undefined;
+  const R=2*Math.PI*44,bud=C.filter(c=>c.budget>0),ringC=pct>=1?'#ff4d6a':pct>.85?'#ffb020':undefined;
   return <div className="scr"><div className="col">
     <div className="top"><h1>{label(user.period,f,t,td)}</h1></div>
     <div className="hero"><div style={{minWidth:0}}><div className="lbl">Money left</div><div className="big"><Num v={bal}/></div>
       <button className={'pill '+stat.c} onClick={stat.f}>{stat.c==='bad'||stat.c==='warn'?<TriangleAlert size={15}/>:<Sparkles size={15}/>}{stat.t}</button></div>
-      <div style={{position:'relative',flex:'none'}}><svg className="ring" width="96" height="96" viewBox="0 0 100 100"><circle className="tr" cx="50" cy="50" r="46"/><circle className="pr" cx="50" cy="50" r="46" style={ringC?{stroke:ringC}:null} strokeDasharray={R} strokeDashoffset={R*(1-pct)}/></svg><div className="rc">{Math.round(pct*100)}%</div></div></div>
+      <div style={{position:'relative',flex:'none'}}><svg className="ring" width="96" height="96" viewBox="0 0 100 100"><circle className="tr" cx="50" cy="50" r="44"/><circle className="pr" cx="50" cy="50" r="44" style={ringC?{stroke:ringC}:null} strokeDasharray={R} strokeDashoffset={R*(1-pct)}/></svg><div className="rc">{Math.round(pct*100)}%</div></div></div>
     <div className="qas"><button className="qa p" onClick={()=>open('tx',null,'income')}><ArrowDownLeft size={20}/>Add allowance</button><button className="qa" onClick={()=>open('tx')}><ArrowUpRight size={20}/>Add expense</button></div>
     <div className="grid">
       <Kpi d={1} icon={Gauge} color="#2cff8a" label="Per day left">{peso(Math.round(perDay))}</Kpi>
@@ -197,13 +242,14 @@ function Insights({S}){
       {W.length>1&&<select className="inp" value={w} onChange={e=>setW(e.target.value)} aria-label="Wallet"><option value="all">All wallets</option>{W.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select>}</div>
     <div className="hero"><div style={{minWidth:0}}><div className="lbl">{label(k,f,t,ref)} · Spent</div><div className="big"><Num v={st.spent}/></div>
       <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>{delta!==null&&<span className={'pill '+(delta>0?'warn':'')}>{delta>0?<TrendingUp size={15}/>:<TrendingDown size={15}/>}{Math.abs(Math.round(delta*100))}% vs previous</span>}
-      {st.received>0&&<span className="pill"><PiggyBank size={15}/>Saved {peso(st.saved)}</span>}</div></div></div>
+      {st.received>0&&<span className="pill"><PiggyBank size={15}/>Saved {peso(st.saved)}</span>}</div></div>
+      {B.length>1&&<svg width="104" height="64" viewBox="0 0 104 64" style={{flex:'none',alignSelf:'flex-end'}} aria-hidden="true">{B.map((b,i)=>{const w=104/B.length,h=Math.max(b.e/Math.max(1,...B.map(x=>x.e))*58,b.e?3:1.5);return <rect key={b.key} className="gb" x={i*w+w*.16} y={62-h} width={w*.68} height={h} rx="2.5" fill="var(--rg,#fff)" opacity={b.e?.9:.25} style={{animationDelay:i*22+'ms'}}/>})}</svg>}</div>
     <div className="grid">
       <Kpi d={1} icon={ArrowDownLeft} color="#2cff8a" label="Received">{peso(st.received)}</Kpi>
       <Kpi d={2} icon={PiggyBank} color={st.saved<0?'#ff4d6a':'#00d4ff'} label="Saved">{peso(st.saved)}</Kpi>
       <Kpi d={3} icon={Percent} color="#b388ff" label="Savings rate">{st.rate===null?'–':Math.round(st.rate*100)+'%'}</Kpi>
       <Kpi d={4} icon={TrendingDown} color="#ffb020" label="Daily avg">{peso(Math.round(st.avg))}</Kpi>
-      <Kpi d={5} icon={CalendarCheck} color="#5eead4" label="No-spend days">{st.noSpend}</Kpi>
+      <Kpi d={5} icon={CalendarCheck} color="#5eead4" label="No-spend">{st.noSpend}</Kpi>
       <Kpi d={6} icon={Flame} color="#ff6b9d" label="Largest">{peso(st.largest)}</Kpi></div>
     {!L.length?<Empty icon={PieChart} text="No activity in this period"/>:<>
     {tips.length>0&&<div className="card stg" style={{padding:'6px 16px'}}>{tips.map((x,i)=><div className="ins" key={i}><span className="kic" style={{background:'color-mix(in srgb,var(--pri) 16%,transparent)',color:'var(--pri)',margin:0}}><x.i size={18}/></span>{x.t}</div>)}</div>}
@@ -240,6 +286,11 @@ function SettingsTab({S,open,op,theme,setTheme,logout}){
   const save=async p=>{setMsg('');try{await op('settings','upd',{allowance:+a||0,period:user.period,week_start:user.week_start,...p})}catch(e){setMsg(e.message)}};
   const Item=({icon,name,sub,onClick,color,I})=><button className="row" onClick={onClick}><span className="bub" style={{background:(color||'#8e8e93')+'24',color:color||'var(--mut)'}}>{I?<I size={20}/>:<Ic n={icon}/>}</span><span className="grow"><b style={{fontWeight:600}}>{name}</b>{sub&&<span className="lbl">{sub}</span>}</span><ChevronRight size={18} color="var(--mut)"/></button>;
   const Add=({onClick,text})=><button className="row" onClick={onClick} style={{color:'var(--pri)',fontWeight:600}}><span className="bub" style={{background:'var(--fill)'}}><Plus size={20}/></span>{text}</button>;
+  const exportCsv=()=>{
+    const q=v=>{let t=String(v??'');if(/^[=+\-@\t\r]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'};
+    const rows=[['Date','Type','Wallet','Category','Amount','Note'],...[...T].sort((x,y)=>x.date.localeCompare(y.date)).map(x=>[x.date,x.kind==='income'?'Allowance':'Expense',S.wm[x.wallet_id]?.name,S.cm[x.category_id]?.name,x.amount,x.note])];
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}));
+    a.download='budget-'+TODAY()+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),3000)};
   const L={padding:'0 16px',overflow:'hidden'};
   return <div className="scr"><div className="col">
     <div className="top"><h1>Settings</h1></div>
@@ -253,6 +304,7 @@ function SettingsTab({S,open,op,theme,setTheme,logout}){
     <div className="sec">Wallets</div><div className="card" style={L}>{W.map(w=><Item key={w.id} icon={w.icon} color="#2cff8a" name={w.name} sub={peso(balance(T,w.id))} onClick={()=>open('wallet',w)}/>)}<Add text="Add wallet" onClick={()=>open('wallet')}/></div>
     <div className="sec">Categories</div><div className="card" style={L}>{C.map(c=><Item key={c.id} icon={c.icon} color={c.color} name={c.name} sub={c.budget?peso(c.budget)+' budget':'No budget'} onClick={()=>open('cat',c)}/>)}<Add text="Add category" onClick={()=>open('cat')}/></div>
     <div className="sec">Recurring</div><div className="card" style={L}>{Rc.map(r=><Item key={r.id} I={r.kind==='income'?ArrowDownLeft:null} icon={S.cm[r.category_id]?.icon} color={r.kind==='income'?'#2cff8a':S.cm[r.category_id]?.color} name={(r.note||(r.kind==='income'?'Allowance':S.cm[r.category_id]?.name)||'Recurring')+' · '+peso(r.amount)} sub={`${r.freq}, next ${fd(r.next_date)}`} onClick={()=>open('rec',r)}/>)}<Add text="Add recurring" onClick={()=>open('rec')}/></div>
+    <div className="sec">Data</div><div className="card" style={L}><Item I={Download} color="#00d4ff" name="Export to CSV" sub={T.length+' transactions'} onClick={exportCsv}/></div>
     <div className="sec">Appearance</div>
     <Seg opts={[['light','Light',Sun],['dark','Dark',Moon],['auto','Auto',Palette]]} val={theme} on={setTheme}/>
     <div className="lbl" style={{textAlign:'center',marginTop:6}}>Signed in as {S.user.username}</div>
@@ -287,7 +339,7 @@ function FormSheet({title,fields,init,onSave,onDelete,warn,close}){
   return <div className={'scrim'+(out?' out':'')} onClick={shut}><div className={'sheet'+(dg?' drag':'')} style={dy?{transform:`translateY(${dy}px)`}:null} role="dialog" aria-label={title} onClick={e=>e.stopPropagation()}>
     <div className="shtop" onTouchStart={e=>{y0.current=e.touches[0].clientY;setDg(true)}} onTouchMove={e=>setDy(Math.max(0,e.touches[0].clientY-y0.current))} onTouchEnd={()=>{setDg(false);dy>110?shut():setDy(0)}}>
       <div className="grab"/><div className="sh-h"><b>{title}</b><button className="ib" onClick={shut} aria-label="Close"><X size={20}/></button></div></div>
-    <div className={'sh-b'+(shake?' shake':'')} onFocusCapture={e=>{const t=e.target;t.tagName!=='BUTTON'&&setTimeout(()=>t.scrollIntoView({block:'center',behavior:'smooth'}),350)}} onKeyDown={e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();submit()}}}>
+    <div className={'sh-b'+(shake?' shake':'')} onPointerDown={e=>{if(isText(document.activeElement)&&!e.target.closest('input,button,select,textarea,label'))document.activeElement.blur()}} onKeyDown={e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();submit()}}}>
       {fields.filter(f=>!f.show||f.show(v)).map(f=><Field key={f.k} f={f} v={v} set={set}/>)}{err&&<div className="err" role="alert">{err}</div>}</div>
     <div className="sh-f"><button className="btn" onClick={submit} disabled={busy}>{busy?<Loader2 className="spin" size={20}/>:'Save'}</button>
       {onDelete&&(ask?<><div className="hint">{warn||'This cannot be undone.'}</div><button className="btn red" disabled={busy} onClick={()=>run(onDelete)}><Trash2 size={18}/>Confirm delete</button></>:<button className="btn red" onClick={()=>setAsk(true)}><Trash2 size={18}/>Delete</button>)}</div>

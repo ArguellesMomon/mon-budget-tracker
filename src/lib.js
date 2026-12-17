@@ -37,3 +37,23 @@ export const buckets=(k,f,t,from,to,L)=>{
   const B=monthly?out.slice(-12):out;
   B.forEach(b=>{const m=x=>monthly?x.date.startsWith(b.key):x.date===b.key,A=L.filter(m);b.e=round2(sum(exp(A)));b.i=round2(sum(inc(A)))});
   return B};
+
+// ---- iOS keyboard geometry (pure, so it can be unit tested) ----
+// Keyboard height = part of the layout viewport that sits below the visual viewport.
+// Returns null while pinch-zoomed (visualViewport maths is meaningless then).
+export const kbMetrics=(innerH,vv)=>{
+  if(!vv||(vv.scale&&Math.abs(vv.scale-1)>.01))return null;
+  const height=Math.round(vv.height),top=Math.round(vv.offsetTop||0);
+  return{height,top,inset:Math.max(0,Math.round(innerH-height-top))};
+};
+// How far a scroll container must scroll so `el` is fully inside the visible band
+// (the part of the container that is not under the keyboard). All values are viewport rects {top,bottom}.
+export const revealDelta=(el,box,band,pad=12)=>{
+  const top=Math.max(box.top,band.top),bottom=Math.min(box.bottom,band.bottom);
+  if(el.top<top+pad)return Math.round(el.top-top-pad);
+  if(el.bottom>bottom-pad)return Math.round(Math.min(el.bottom-bottom+pad,el.top-top-pad));
+  return 0;
+};
+// Keyboard counts as open only when a text field is focused and a real chunk of the screen is covered
+// (ignores the stale ~24px offset iOS 26 reports after the keyboard closes, and hardware keyboards).
+export const KB_MIN=60;
