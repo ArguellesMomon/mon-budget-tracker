@@ -61,3 +61,23 @@ export const KB_MIN=40;
 // Quick date picks for back-filling entries: Today, Yesterday, then "Mon 15", ...
 export const quickDates=(today,n=7)=>Array.from({length:n},(_,i)=>{const d=addD(today,-i),dt=pd(d);
   return{d,label:i===0?'Today':i===1?'Yesterday':['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][dt.getDay()]+' '+dt.getDate()}});
+
+// ---- Wallet card themes ----
+export const THEMES={
+  orange:{n:'Orange',g:'linear-gradient(135deg,#ff6a00 0%,#ff8a1f 52%,#ffb347 100%)',ac:'#ff8a2b'},
+  royal:{n:'Royal blue',g:'linear-gradient(135deg,#0634b8 0%,#1768ff 55%,#4a95ff 100%)',ac:'#4da3ff'},
+  navy:{n:'Navy',g:'linear-gradient(135deg,#050f22 0%,#0a2447 58%,#0e3a6a 100%)',ac:'#27d3df'},
+  green:{n:'Neon green',g:'linear-gradient(135deg,#02210e 0%,#08653a 58%,#14c06e 100%)',ac:'#2cff8a'},
+  black:{n:'Black',g:'linear-gradient(135deg,#0b0b0c 0%,#232325 60%,#343437 100%)',ac:'#a1a1aa'},
+  pink:{n:'Pink',g:'linear-gradient(135deg,#ff4f7f 0%,#ff7aa2 60%,#ffa3bd 100%)',ac:'#ff7aa2'},
+  purple:{n:'Purple',g:'linear-gradient(135deg,#3b21c9 0%,#7c4dff 58%,#a98bff 100%)',ac:'#a78bfa'},
+  teal:{n:'Teal',g:'linear-gradient(135deg,#035c5c 0%,#0b9a9a 58%,#22d3cf 100%)',ac:'#22d3cf'},
+};
+export const THEME_KEYS=Object.keys(THEMES);
+// A wallet's saved theme wins; otherwise guess from its name (MariBank, GCash, GoTyme, Cash), else a stable colour per wallet.
+export const resolveTheme=w=>{
+  if(w&&w.theme&&THEMES[w.theme])return w.theme;
+  const n=String(w?.name||'').toLowerCase().replace(/[^a-z]/g,'');
+  if(/mari/.test(n))return'orange';if(/gcash/.test(n))return'royal';if(/tyme/.test(n))return'navy';if(/^cash$|^wallet$/.test(n))return'green';
+  return THEME_KEYS[Math.abs(+w?.id||0)%THEME_KEYS.length];
+};

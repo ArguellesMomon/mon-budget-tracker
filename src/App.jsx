@@ -1,6 +1,6 @@
 import {useState,useEffect,useMemo,useRef,useCallback,createContext,useContext} from 'react';
-import {Utensils,Bus,BookOpen,ShoppingBag,Receipt,Gamepad2,Wallet,CirclePlus,HeartPulse,House,Gift,Coffee,Car,Shirt,Smartphone,PiggyBank,Tag,Banknote,CreditCard,Plus,X,Search,ChevronLeft,ChevronRight,Eye,EyeOff,Sun,Moon,LogOut,PieChart,List,Settings,Trash2,Loader2,TrendingDown,TrendingUp,CalendarDays,CalendarCheck,Gauge,Palette,Flame,ArrowUpRight,ArrowDownLeft,ArrowUp,Download,TriangleAlert,Check,Undo2,Sparkles,Percent,Repeat} from 'lucide-react';
-import {ymd,pd,TODAY,addD,rng,shift,nDays,round2,sum,exp,inc,balance,cleanAmt,fmtAmt,stats,weekdayAvg,buckets,kbMetrics,revealDelta,KB_MIN,quickDates} from './lib.js';
+import {Utensils,Bus,BookOpen,ShoppingBag,Receipt,Gamepad2,Wallet,CirclePlus,HeartPulse,House,Gift,Coffee,Car,Shirt,Smartphone,PiggyBank,Tag,Banknote,CreditCard,Plus,X,Search,ChevronLeft,ChevronRight,Eye,EyeOff,Sun,Moon,LogOut,PieChart,List,Settings,Trash2,Loader2,TrendingDown,TrendingUp,CalendarDays,CalendarCheck,Gauge,Palette,Flame,ArrowUpRight,ArrowDownLeft,ArrowUp,Download,Pencil,RotateCw,TriangleAlert,Check,Undo2,Sparkles,Percent,Repeat} from 'lucide-react';
+import {ymd,pd,TODAY,addD,rng,shift,nDays,round2,sum,exp,inc,balance,cleanAmt,fmtAmt,stats,weekdayAvg,buckets,kbMetrics,revealDelta,KB_MIN,quickDates,THEMES,resolveTheme} from './lib.js';
 
 const IC={utensils:Utensils,bus:Bus,'book-open':BookOpen,'shopping-bag':ShoppingBag,receipt:Receipt,'gamepad-2':Gamepad2,wallet:Wallet,'circle-plus':CirclePlus,'heart-pulse':HeartPulse,house:House,gift:Gift,coffee:Coffee,car:Car,shirt:Shirt,smartphone:Smartphone,'piggy-bank':PiggyBank,banknote:Banknote,'credit-card':CreditCard,tag:Tag};
 const WICONS=['wallet','piggy-bank','smartphone','banknote','credit-card'];
@@ -138,12 +138,12 @@ function Main({onOut,theme,setTheme}){
     <nav className="tabs">{tabs.map(t=>t?<button key={t[0]} className={'tab'+(tab===t[0]?' on':'')} onClick={()=>goTab(t[0])} aria-label={t[1]}>{(I=><I size={24}/>)(t[2])}{t[1]}</button>:<button key="add" className="add" onClick={()=>open('tx')} aria-label="Add transaction"><Plus size={28} strokeWidth={2.8}/></button>)}</nav>
     {toast&&<div className="toast" key={toast.id} role="status"><Check size={18}/>{toast.msg}{toast.undo&&<button onClick={()=>{toast.undo();setToast(null)}}><Undo2 size={16} style={{display:'inline',verticalAlign:'-3px'}}/> Undo</button>}</div>}
     {sh&&<SheetFor sh={sh} S={S} op={op} say={say} close={()=>setSh(null)}/>}
-    <Companion S={S} tab={tab}/>
+    <Companion S={S} tab={tab} hide={!!sh}/>
   </Fresh.Provider>;
 }
 
 const SUGGEST=['Magkano pa ang natitira ko?','Saan ako pinakamaraming gumastos?','Paano ako makakatipid this week?'];
-function Companion({S,tab}){
+function Companion({S,tab,hide}){
   const [open,setOpen]=useState(false),[chat,setChat]=useState([]),[chatBusy,setChatBusy]=useState(false),[question,setQuestion]=useState(''),[dy,setDy]=useState(0),[dg,setDg]=useState(false),[out,setOut]=useState(false);
   const msgs=useRef(null),y0=useRef(0);
   const toBottom=useCallback((smooth=true)=>{const el=msgs.current;if(el)el.scrollTo({top:el.scrollHeight,behavior:smooth?'smooth':'auto'})},[]);
@@ -151,7 +151,9 @@ function Companion({S,tab}){
   useEffect(()=>{const f=()=>setTimeout(()=>toBottom(false),30);addEventListener('kbchange',f);return()=>removeEventListener('kbchange',f)},[toBottom]);
   const ask=async(text)=>{const q=String(text??question).trim();if(!q||chatBusy)return;const prior=chat.slice(-8);setQuestion('');setChat(c=>[...c,{role:'user',text:q}]);setChatBusy(true);try{const now=TODAY(),periodStart=addD(now,-6),recent=S.transactions.filter(x=>x.date>=periodStart&&x.date<=now),byCategory=S.categories.map(c=>({name:c.name,total:sum(recent.filter(x=>x.category_id===c.id&&x.kind==='expense'))})).filter(c=>c.total>0).sort((a,b)=>b.total-a.total).slice(0,8);const response=await api('/api/ai',{period:`current ${tab} view; last 7 days ${periodStart} to ${now}`,question:q,history:prior,summary:{activeScreen:tab,windowStart:periodStart,windowEnd:now,recentSpent:sum(exp(recent)),recentReceived:sum(inc(recent)),categoryTotals:byCategory,walletBalances:S.wallets.map(w=>({name:w.name,balance:balance(S.transactions,w.id)})),transactionCount:recent.length,visibleCharts:tab==='insights'?{series:'see Insights; summary values and category totals attached'}:'No chart currently visible'}});setChat(c=>[...c,{role:'model',text:response.analysis}])}catch(e){setChat(c=>[...c,{role:'model',text:e.message}])}finally{setChatBusy(false)}};
   const shut=()=>{setOut(true);setTimeout(()=>{setOpen(false);setOut(false);setDy(0)},220)};
-  if(!open)return <button className="companion-fab" onClick={()=>setOpen(true)} aria-label="Open Bogart AI assistant"><Sparkles size={22}/></button>;
+  const [away,setAway]=useState(false);   // slide the button out of the way while the page scrolls
+  useEffect(()=>{let t;const f=()=>{setAway(true);clearTimeout(t);t=setTimeout(()=>setAway(false),650)};addEventListener('scroll',f,{capture:true,passive:true});return()=>{removeEventListener('scroll',f,{capture:true});clearTimeout(t)}},[]);
+  if(!open)return <button className={'companion-fab'+(away||hide?' hide':'')} onClick={()=>setOpen(true)} aria-label="Open Bogart AI assistant"><Sparkles size={22}/></button>;
   const can=question.trim()&&!chatBusy;
   return <div className={'companion-wrap'+(out?' out':'')} onClick={shut}><section className={'companion'+(dg?' drag':'')} style={dy?{transform:`translateY(${dy}px)`}:null} role="dialog" aria-label="Bogart AI assistant" onClick={e=>e.stopPropagation()}>
     <header className="shtop" onTouchStart={e=>{y0.current=e.touches[0].clientY;setDg(true)}} onTouchMove={e=>setDy(Math.max(0,e.touches[0].clientY-y0.current))} onTouchEnd={()=>{setDg(false);dy>110?shut():setDy(0)}}>
@@ -194,6 +196,40 @@ const Empty=({icon:I,text,children})=><div className="empty"><span><I size={28}/
 const Nav=({onPrev,onNext,nextOff})=><div style={{display:'flex',gap:8}}><button className="ib" onClick={onPrev} aria-label="Previous"><ChevronLeft size={20}/></button><button className="ib" onClick={onNext} disabled={nextOff} style={nextOff?{opacity:.35}:null} aria-label="Next"><ChevronRight size={20}/></button></div>;
 const Kpi=({icon:I,color,label,children,d=0})=><div className="kpi stg" style={{'--d':d}}><span className="kic" style={{background:color+'24',color}}><I size={18}/></span><span className="lbl">{label}</span><b>{children}</b></div>;
 
+// ---- Wallet cards ----
+const CardChip=()=><svg className="wc-chip" width="44" height="34" viewBox="0 0 44 34" aria-hidden="true"><defs><linearGradient id="chipg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#f6d27a"/><stop offset=".5" stopColor="#e2b04a"/><stop offset="1" stopColor="#c58f2a"/></linearGradient></defs><rect x=".5" y=".5" width="43" height="33" rx="7" fill="url(#chipg)"/><path d="M.5 12h14M.5 22h14M29.5 12h14M29.5 22h14M15 .5v33M29 .5v33" stroke="#7a5200" strokeOpacity=".45" fill="none"/><rect x="15" y="9" width="14" height="16" rx="3.5" fill="none" stroke="#7a5200" strokeOpacity=".45"/></svg>;
+const Contactless=()=><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M8.5 8.5a5 5 0 0 1 0 7"/><path d="M12 6a8.5 8.5 0 0 1 0 12"/><path d="M15.5 3.5a12 12 0 0 1 0 17"/></svg>;
+function WalletCard({w,S,open,on,i}){
+  const [flip,setFlip]=useState(false),{user,transactions:T}=S,[f,t]=rng(user.period,TODAY(),user.week_start);
+  useEffect(()=>{if(!on&&flip){const id=setTimeout(()=>setFlip(false),250);return()=>clearTimeout(id)}},[on,flip]);
+  const th=resolveTheme(w),TH=THEMES[th],P=T.filter(x=>x.wallet_id===w.id&&x.date>=f&&x.date<=t);
+  const bal=balance(T,w.id),spent=sum(exp(P)),saved=sum(inc(P))-spent,go=(e,fn)=>{e.stopPropagation();fn()};
+  const toggle=()=>setFlip(v=>!v);
+  return <div className={'wcard'+(flip?' flip':'')} data-t={th} style={{'--g':TH.g,'--ac':TH.ac}} role="button" tabIndex={0} aria-pressed={flip} aria-label={`${w.name} card, balance ${peso(bal)}. Tap to flip.`} onClick={toggle} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle()}}}>
+    <div className="wc-in">
+      <div className="wc-face front"><div className="wc-deco"/>
+        <div className="wc-top"><span className="wc-name">{w.name}</span><span className="wc-cir" aria-hidden="true"><i/><i/></span></div>
+        <div className="wc-mid"><CardChip/><Contactless/></div>
+        <div className="wc-bot"><span className="wc-lbl">Balance</span><b className={'wc-bal'+(bal<0?' neg':'')}><Num v={bal}/></b></div>
+        <RotateCw className="wc-flip" size={16} aria-hidden="true"/></div>
+      <div className="wc-face back" aria-hidden={!flip}><div className="wc-deco"/><div className="wc-mag"/>
+        <div className="wc-stats"><div><span>Spent</span><b><Num v={spent}/></b></div><div><span>Saved</span><b className={saved<0?'neg':''}><Num v={saved}/></b></div></div>
+        <span className="wc-cyc">This {user.period==='week'?'week':'month'}</span>
+        <div className="wc-acts"><button tabIndex={flip?0:-1} onClick={e=>go(e,()=>open('tx',null,{kind:'income',wallet_id:w.id}))}><ArrowDownLeft size={16}/>Allowance</button><button tabIndex={flip?0:-1} onClick={e=>go(e,()=>open('tx',null,{kind:'expense',wallet_id:w.id}))}><ArrowUpRight size={16}/>Expense</button><button className="sq" tabIndex={flip?0:-1} aria-label="Edit wallet" onClick={e=>go(e,()=>open('wallet',w))}><Pencil size={16}/></button></div></div>
+    </div></div>;
+}
+function CardDeck({S,open}){
+  const W=S.wallets,ref=useRef(null),[act,setAct]=useState(0),raf=useRef(0);
+  const sync=()=>{cancelAnimationFrame(raf.current);raf.current=requestAnimationFrame(()=>{const el=ref.current;if(!el)return;const mid=el.scrollLeft+el.clientWidth/2;let best=0,bd=1e9;[...el.children].forEach((c,i)=>{const d=Math.abs(c.offsetLeft+c.offsetWidth/2-mid);if(d<bd){bd=d;best=i}});setAct(best)})};
+  const to=i=>{const el=ref.current,c=el?.children[i];if(c)el.scrollTo({left:c.offsetLeft+c.offsetWidth/2-el.clientWidth/2,behavior:'smooth'})};
+  useEffect(()=>()=>cancelAnimationFrame(raf.current),[]);
+  const cur=W[Math.min(act,W.length-1)];
+  return <><div className="deck" ref={ref} onScroll={sync} aria-label="Wallet cards">
+      {W.map((w,i)=><div className={'wslot'+(i===act?' on':'')} key={w.id} style={{'--i':i}}><WalletCard w={w} S={S} open={open} on={i===act}/></div>)}
+      <div className={'wslot'+(act>=W.length?' on':'')} style={{'--i':W.length}}><button className="wcard wadd" onClick={()=>open('wallet')} aria-label="Add wallet"><Plus size={28}/><span>New wallet</span></button></div></div>
+    <div className="dots" style={{'--ac':cur?THEMES[resolveTheme(cur)].ac:undefined}}>{[...W,{id:'add',name:'New wallet'}].map((w,i)=><button key={w.id} className={i===act?'on':''} onClick={()=>to(i)} aria-label={'Go to '+w.name}/>)}</div></>;
+}
+
 function Home({S,open,go,del}){
   const {user,transactions:T,wallets:W,categories:C}=S,td=TODAY(),[f,t]=rng(user.period,td,user.week_start);
   const P=T.filter(x=>x.date>=f&&x.date<=t),spent=sum(exp(P)),bal=balance(T),avail=bal+spent,pct=avail>0?Math.min(spent/avail,1):spent>0?1:0;
@@ -206,14 +242,12 @@ function Home({S,open,go,del}){
     <div className="hero"><div style={{minWidth:0}}><div className="lbl">Money left</div><div className="big"><Num v={bal}/></div>
       <button className={'pill '+stat.c} onClick={stat.f}>{stat.c==='bad'||stat.c==='warn'?<TriangleAlert size={15}/>:<Sparkles size={15}/>}{stat.t}</button></div>
       <div style={{position:'relative',flex:'none'}}><svg className="ring" width="96" height="96" viewBox="0 0 100 100"><circle className="tr" cx="50" cy="50" r="44"/><circle className="pr" cx="50" cy="50" r="44" style={ringC?{stroke:ringC}:null} strokeDasharray={R} strokeDashoffset={m?R*(1-pct):R}/></svg><div className="rc">{Math.round(pct*100)}%</div></div></div>
+    <CardDeck S={S} open={open}/>
     <div className="qas"><button className="qa p" onClick={()=>open('tx',null,'income')}><ArrowDownLeft size={20}/>Add allowance</button><button className="qa" onClick={()=>open('tx')}><ArrowUpRight size={20}/>Add expense</button></div>
     <div className="grid">
       <Kpi d={1} icon={Gauge} color="#2cff8a" label="Per day left"><Num v={Math.round(perDay)}/></Kpi>
       <Kpi d={2} icon={CalendarDays} color="#00d4ff" label="Today"><Num v={sum(exp(T.filter(x=>x.date===td)))}/></Kpi>
       <Kpi d={3} icon={TrendingDown} color="#ffb020" label="Spent"><Num v={spent}/></Kpi></div>
-    <div className="sec">Wallets</div>
-    <div className="hs">{W.map(w=>{const b=balance(T,w.id);return <button className="wc" key={w.id} onClick={()=>open('wallet',w)}><span className="bub" style={{width:34,height:34,borderRadius:11,background:'color-mix(in srgb,var(--pri) 16%,transparent)',color:'var(--pri)'}}><Ic n={w.icon} size={18}/></span><span className="lbl">{w.name}</span><b style={{fontSize:19,letterSpacing:-.4}} className={b<0?'neg':''}>{peso(b)}</b></button>})}
-      <button className="wc" onClick={()=>open('wallet')} style={{justifyContent:'center',alignItems:'center',minWidth:90,color:'var(--pri)',borderStyle:'dashed'}}><Plus size={24}/><span className="lbl" style={{color:'var(--pri)'}}>Wallet</span></button></div>
     {bud.length>0&&<><div className="sec">Budgets</div><div className="card" style={{display:'flex',flexDirection:'column',gap:16}}>{bud.map(c=>{const s=sum(exp(P).filter(x=>x.category_id===c.id)),r=s/c.budget;
       return <div key={c.id} style={{display:'flex',flexDirection:'column',gap:8}}><div style={{display:'flex',alignItems:'center',gap:10}}><span className="bub" style={{width:32,height:32,borderRadius:10,background:c.color+'24',color:c.color}}><Ic n={c.icon} size={16}/></span><span className="grow" style={{fontWeight:600}}>{c.name}</span><span className="lbl">{peso(s)} / {peso(c.budget)}</span></div>
       <div className="bar"><i style={{width:m?Math.min(r,1)*100+'%':'0%',background:r>1?'var(--bad)':r>.8?'var(--warn)':c.color}}/></div></div>})}</div></>}
@@ -304,7 +338,7 @@ function Insights({S}){
 function SettingsTab({S,open,op,theme,setTheme,logout}){
   const {user,wallets:W,categories:C,recurring:Rc,transactions:T}=S,[a,setA]=useState(user.allowance?String(user.allowance):''),[msg,setMsg]=useState('');
   const save=async p=>{setMsg('');try{await op('settings','upd',{allowance:+a||0,period:user.period,week_start:user.week_start,...p})}catch(e){setMsg(e.message)}};
-  const Item=({icon,name,sub,onClick,color,I})=><button className="row" onClick={onClick}><span className="bub" style={{background:(color||'#8e8e93')+'24',color:color||'var(--mut)'}}>{I?<I size={20}/>:<Ic n={icon}/>}</span><span className="grow"><b style={{fontWeight:600}}>{name}</b>{sub&&<span className="lbl">{sub}</span>}</span><ChevronRight size={18} color="var(--mut)"/></button>;
+  const Item=({icon,name,sub,onClick,color,I,g})=><button className="row" onClick={onClick}><span className="bub" style={g?{background:g,color:'#fff'}:{background:(color||'#8e8e93')+'24',color:color||'var(--mut)'}}>{I?<I size={20}/>:<Ic n={icon}/>}</span><span className="grow"><b style={{fontWeight:600}}>{name}</b>{sub&&<span className="lbl">{sub}</span>}</span><ChevronRight size={18} color="var(--mut)"/></button>;
   const Add=({onClick,text})=><button className="row" onClick={onClick} style={{color:'var(--pri)',fontWeight:600}}><span className="bub" style={{background:'var(--fill)'}}><Plus size={20}/></span>{text}</button>;
   const exportCsv=()=>{
     const q=v=>{let t=String(v??'');if(/^[=+\-@\t\r]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'};
@@ -321,7 +355,7 @@ function SettingsTab({S,open,op,theme,setTheme,logout}){
       <div className="field"><span className="lbl">Usual allowance (used as a shortcut when adding)</span>
         <input className={'inp'+(msg?' bad':'')} inputMode="decimal" placeholder="0" value={fmtAmt(a)} onChange={e=>setA(cleanAmt(e.target.value))} onBlur={()=>+a!==user.allowance&&save()} enterKeyHint="done" onKeyDown={e=>e.key==='Enter'&&e.target.blur()} aria-label="Usual allowance"/>{msg&&<div className="err">{msg}</div>}</div>
     </div>
-    <div className="sec">Wallets</div><div className="card" style={L}>{W.map(w=><Item key={w.id} icon={w.icon} color="#2cff8a" name={w.name} sub={peso(balance(T,w.id))} onClick={()=>open('wallet',w)}/>)}<Add text="Add wallet" onClick={()=>open('wallet')}/></div>
+    <div className="sec">Wallets</div><div className="card" style={L}>{W.map(w=><Item key={w.id} icon={w.icon} g={THEMES[resolveTheme(w)].g} name={w.name} sub={peso(balance(T,w.id))} onClick={()=>open('wallet',w)}/>)}<Add text="Add wallet" onClick={()=>open('wallet')}/></div>
     <div className="sec">Categories</div><div className="card" style={L}>{C.map(c=><Item key={c.id} icon={c.icon} color={c.color} name={c.name} sub={c.budget?peso(c.budget)+' budget':'No budget'} onClick={()=>open('cat',c)}/>)}<Add text="Add category" onClick={()=>open('cat')}/></div>
     <div className="sec">Recurring</div><div className="card" style={L}>{Rc.map(r=><Item key={r.id} I={r.kind==='income'?ArrowDownLeft:null} icon={S.cm[r.category_id]?.icon} color={r.kind==='income'?'#2cff8a':S.cm[r.category_id]?.color} name={(r.note||(r.kind==='income'?'Allowance':S.cm[r.category_id]?.name)||'Recurring')+' · '+peso(r.amount)} sub={`${r.freq}, next ${fd(r.next_date)}`} onClick={()=>open('rec',r)}/>)}<Add text="Add recurring" onClick={()=>open('rec')}/></div>
     <div className="sec">Data</div><div className="card" style={L}><Item I={Download} color="#00d4ff" name="Export to CSV" sub={T.length+' transactions'} onClick={exportCsv}/></div>
@@ -342,6 +376,7 @@ function Field({f,v,set}){
     case'seg':return <Seg opts={f.opts} val={val} on={x=>set(f.k,x)}/>;
     case'chips':return <div className="chips">{f.opts(v).map(c=><button type="button" key={c.id} className={'chip'+(val===c.id?' on':'')} style={{'--c':c.color}} onClick={()=>set(f.k,c.id)}><span style={{color:val===c.id?'#06130b':c.color}}><Ic n={c.icon} size={16}/></span>{c.name}</button>)}</div>;
     case'icons':return <div className="igrid">{(f.set||Object.keys(IC)).map(n=><button type="button" key={n} className={'ig'+(val===n?' on':'')} onClick={()=>set(f.k,n)} aria-label={n}><Ic n={n}/></button>)}</div>;
+    case'themes':return <div className="igrid">{['auto',...Object.keys(THEMES)].map(k=><button type="button" key={k} className={'thm'+(val===k?' on':'')} style={k==='auto'?null:{background:THEMES[k].g}} onClick={()=>set(f.k,k)} aria-label={k==='auto'?'Automatic color':THEMES[k].n}>{k==='auto'?<span>Auto</span>:val===k&&<Check size={18}/>}</button>)}</div>;
     case'colors':return <div className="igrid">{COLORS.map(c=><button type="button" key={c} className={'sww'+(val===c?' on':'')} style={{background:c}} onClick={()=>set(f.k,c)} aria-label={c}/>)}</div>;
     case'date':return <div style={{display:'flex',flexDirection:'column',gap:8}}>{f.quick&&<div className="chips tight">{quickDates(TODAY()).map(q=><button type="button" key={q.d} className={'chip'+(val===q.d?' on':'')} onClick={()=>set(f.k,q.d)}>{q.label}</button>)}</div>}<input className="inp" type="date" value={val} max={f.quick?TODAY():undefined} onChange={e=>set(f.k,e.target.value)} style={{minWidth:0}}/></div>;
     case'money':return <input className="inp" inputMode="decimal" placeholder={f.ph||'0'} value={fmtAmt(val??'')} onChange={e=>set(f.k,cleanAmt(e.target.value))} enterKeyHint="done"/>;
@@ -371,7 +406,7 @@ function SheetFor({sh,S,op,say,close}){
   const lw=(()=>{try{const i=+localStorage.lw;return W.some(w=>w.id===i)?i:W[0].id}catch{return W[0].id}})();
   const kinds=[['expense','Expense',ArrowUpRight],['income','Allowance',ArrowDownLeft]];
   const catF={k:'category_id',label:'Category',type:'chips',opts:()=>C,show:v=>v.kind==='expense',check:(v,x)=>C.length&&!x?'Pick a category.':null};
-  const walF={k:'wallet_id',label:'Wallet',type:'chips',opts:()=>W.map(w=>({id:w.id,name:w.name,icon:w.icon,color:'#2cff8a'})),show:()=>W.length>1};
+  const walF={k:'wallet_id',label:'Wallet',type:'chips',opts:()=>W.map(w=>({id:w.id,name:w.name,icon:w.icon,color:THEMES[resolveTheme(w)].ac})),show:()=>W.length>1};
   const amtChk=(v,x)=>!(+x>0)?'Enter an amount.':+x>LIM?'Amount is too large.':null;
   const nameChk=(list,self)=>(v,x)=>{const s=x.trim();return!s?'Name is required.':s.length>24?'Max 24 characters.':list.some(o=>o.id!==self&&o.name.toLowerCase()===s.toLowerCase())?'That name already exists.':null};
   const sv=async(t,x)=>{await op(t,n?'upd':'ins',x);say(n?'Updated':'Saved')},del=(t,m)=>n?async()=>{await op(t,'del',{id:n});say(m)}:null;
@@ -379,12 +414,12 @@ function SheetFor({sh,S,op,say,close}){
   const over=v=>{const a=+v.amount,w=W.find(x=>x.id===v.wallet_id);if(v.kind!=='expense'||!(a>0)||!w)return null;const b=Math.max(0,balance(T,w.id)+(row&&row.kind==='expense'&&row.wallet_id===w.id?row.amount:0));return a>b?`${w.name} has ${peso(b)}. This goes ${peso(a-b)} over.`:null};
   const quick=v=>v.kind==='income'?[...(user.allowance>0?[['Usual '+peso(user.allowance),()=>String(user.allowance)]]:[]),...[500,1000,2000].map(x=>['+'+x,c=>+c+x])]:[20,50,100,200].map(x=>['+'+x,c=>+c+x]);
   if(type==='tx')return <FormSheet title={n?(row.kind==='income'?'Edit allowance':'Edit expense'):'New entry'} close={close} onDelete={del('transactions','Deleted')}
-    init={row?{...row,amount:String(row.amount)}:{kind:preset||'expense',amount:'',category_id:first,wallet_id:lw,date:TODAY(),note:''}}
+    init={row?{...row,amount:String(row.amount)}:{kind:(preset&&preset.kind)||preset||'expense',amount:'',category_id:first,wallet_id:(preset&&preset.wallet_id&&W.some(x=>x.id===preset.wallet_id)?preset.wallet_id:lw),date:TODAY(),note:''}}
     fields={[{k:'kind',type:'seg',opts:kinds},{k:'amount',type:'amount',auto:!n,quick,check:amtChk},{k:'_o',type:'hint',text:over},catF,walF,{k:'date',label:'Date',type:'date',quick:1,check:(v,x)=>!x||isNaN(Date.parse(x))?'Enter a valid date.':x>TODAY()?'Date cannot be in the future.':null},{k:'note',label:'Note',ph:'Optional'}]}
     onSave={v=>{try{localStorage.lw=v.wallet_id}catch{}return sv('transactions',prep(v))}}/>;
   if(type==='wallet')return <FormSheet title={n?'Edit wallet':'New wallet'} close={close} onDelete={W.length>1?del('wallets','Wallet deleted'):null} warn="Its transactions will be deleted too."
-    init={row||{name:'',icon:'wallet'}}
-    fields={[{k:'name',label:'Name',ph:'e.g. GCash',max:24,check:nameChk(W,n)},{k:'icon',label:'Icon',type:'icons',set:WICONS}]}
+    init={row?{...row,theme:row.theme||'auto'}:{name:'',icon:'wallet',theme:'auto'}}
+    fields={[{k:'name',label:'Name',ph:'e.g. GCash',max:24,check:nameChk(W,n)},{k:'theme',label:'Card color',type:'themes'},{k:'icon',label:'Icon',type:'icons',set:WICONS}]}
     onSave={v=>sv('wallets',{...v,name:v.name.trim()})}/>;
   if(type==='cat')return <FormSheet title={n?'Edit category':'New category'} close={close} onDelete={del('categories','Category deleted')} warn="Past expenses keep their amounts but lose the category."
     init={row?{...row,budget:row.budget?String(row.budget):''}:{name:'',kind:'expense',icon:'tag',color:COLORS[0],budget:''}}

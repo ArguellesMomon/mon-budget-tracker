@@ -4,7 +4,7 @@ create table if not exists users(
   week_start int not null default 1, created timestamptz default now());
 create table if not exists wallets(
   id serial primary key, user_id int not null references users(id) on delete cascade,
-  name text not null, icon text not null default 'wallet');
+  name text not null, icon text not null default 'wallet', theme text not null default 'auto');
 create table if not exists categories(
   id serial primary key, user_id int not null references users(id) on delete cascade,
   name text not null, icon text not null default 'tag', color text not null default '#2cff8a',

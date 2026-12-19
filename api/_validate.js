@@ -1,3 +1,4 @@
+export const THEMES=['orange','royal','navy','green','black','pink','purple','teal'];
 const LIM=9999999.99,DT=/^\d{4}-\d{2}-\d{2}$/;
 const amt=(v,min)=>{const n=Number(v);return v!==''&&v!=null&&Number.isFinite(n)&&n>=min&&n<=LIM?Math.round(n*100)/100:null};
 const date=s=>{if(typeof s!=='string'||!DT.test(s))return false;const t=Date.parse(s+'T00:00:00Z');return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===s&&s>='2000-01-01'&&s<='2100-12-31'};
@@ -15,7 +16,9 @@ export function clean(t,r,today){
   }
   if(t==='wallets'){
     const name=text(r.name,24,1);if(!name)return err('Wallet name must be 1-24 characters.');
-    return{row:{name,icon:text(r.icon,20,1)||'wallet'}};
+    const theme=r.theme==null||r.theme===''?'auto':r.theme;
+    if(theme!=='auto'&&!THEMES.includes(theme))return err('Invalid card color.');
+    return{row:{name,icon:text(r.icon,20,1)||'wallet',theme}};
   }
   if(t==='categories'){
     const name=text(r.name,24,1);if(!name)return err('Category name must be 1-24 characters.');

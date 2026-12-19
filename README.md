@@ -3,6 +3,7 @@
 Database (Neon SQL editor)
 - New database: run `schema.sql`.
 - Existing database from an earlier version: run `migration.sql` only.
+- Already up to date but want wallet card colours saved: run `migration-cards.sql` once (the app still works without it; colours just aren't remembered).
 
 Run locally
 1. Copy `.env.example` to `.env` and fill in the values (`GEMINI_API_KEY` is optional, for the Bogart assistant).

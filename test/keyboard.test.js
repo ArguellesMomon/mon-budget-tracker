@@ -1,5 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {kbMetrics,revealDelta,KB_MIN,quickDates} from '../src/lib.js';
+import {kbMetrics,revealDelta,KB_MIN,quickDates,THEMES,THEME_KEYS,resolveTheme} from '../src/lib.js';
+import {THEMES as SERVER_THEMES,clean} from '../api/_validate.js';
 test('keyboard inset from visualViewport',()=>{
   assert.deepEqual(kbMetrics(800,{height:480,offsetTop:0,scale:1}),{height:480,top:0,inset:320});
   // iOS panned the visual viewport down 40px to reveal the field: the covered part shrinks by 40
@@ -32,4 +33,22 @@ test('quick dates: today, yesterday, then weekday + day number',()=>{
   assert.equal(q.length,7);assert.deepEqual(q.slice(0,2).map(x=>x.label),['Today','Yesterday']);
   assert.equal(q[2].label,'Tue 15');assert.equal(q[2].d,'2026-12-15');assert.equal(q[6].d,'2026-12-11');
   assert.equal(quickDates('2027-01-02')[3].d,'2026-12-30');   // crosses the year end
+});
+
+test('wallet themes: names map to the right brand colours',()=>{
+  assert.equal(resolveTheme({id:1,name:'MariBank'}),'orange');assert.equal(resolveTheme({id:2,name:'GCash'}),'royal');
+  assert.equal(resolveTheme({id:3,name:'GoTyme'}),'navy');assert.equal(resolveTheme({id:4,name:'Cash'}),'green');
+  assert.equal(resolveTheme({id:5,name:'Mari Bank'}),'orange');assert.equal(resolveTheme({id:6,name:'G-Cash'}),'royal');
+});
+test('wallet themes: saved colour wins, unknown names get a stable colour',()=>{
+  assert.equal(resolveTheme({id:1,name:'GCash',theme:'pink'}),'pink');assert.equal(resolveTheme({id:1,name:'GCash',theme:'auto'}),'royal');
+  assert.equal(resolveTheme({id:1,name:'GCash',theme:'nope'}),'royal');
+  const a=resolveTheme({id:7,name:'Savings'});assert.ok(THEME_KEYS.includes(a));assert.equal(a,resolveTheme({id:7,name:'Savings'}));
+});
+test('client and server agree on the theme list',()=>{assert.deepEqual([...THEME_KEYS].sort(),[...SERVER_THEMES].sort());assert.ok(THEME_KEYS.every(k=>THEMES[k].g&&THEMES[k].ac))});
+test('server accepts valid wallet themes and rejects junk',()=>{
+  assert.equal(clean('wallets',{name:'GCash',theme:'royal'},'2026-12-17').row.theme,'royal');
+  assert.equal(clean('wallets',{name:'GCash'},'2026-12-17').row.theme,'auto');
+  assert.equal(clean('wallets',{name:'GCash',theme:'auto'},'2026-12-17').row.theme,'auto');
+  assert.match(clean('wallets',{name:'GCash',theme:'red;drop'},'2026-12-17').error,/color/);
 });

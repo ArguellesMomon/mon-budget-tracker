@@ -11,3 +11,4 @@ update transactions t set wallet_id=(select min(w.id) from wallets w where w.use
 update recurring r set wallet_id=(select min(w.id) from wallets w where w.user_id=r.user_id) where r.wallet_id is null;
 alter table transactions alter column wallet_id set not null;
 alter table recurring alter column wallet_id set not null;
+alter table wallets add column if not exists theme text not null default 'auto';
