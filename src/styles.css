@@ -295,3 +295,9 @@ svg,img{-webkit-user-drag:none}
 
 .tbtns{display:flex;gap:8px;align-items:center}
 .ib.ask{background:color-mix(in srgb,var(--pri) 16%,transparent);color:var(--pri)}
+
+.wk-btn{width:100%;text-align:left;color:inherit;padding:0;background:none}.wk-btn:active{opacity:.7}
+.wk-t b svg{display:inline;margin-left:7px;vertical-align:-1px;opacity:.8}
+.wk-t,.wk-bar{display:flex}.wk-bar{display:block}
+.wk-set{margin-top:16px;width:100%;display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:16px;border:1.5px dashed #ffffff73;color:#fff;font-weight:700;text-align:left}
+.wk-set span{flex:1}.wk-set:active{background:#ffffff1f}

@@ -131,7 +131,7 @@ function Main({onOut,theme,setTheme}){
   const goTab=t=>{const o=['home','activity','insights','settings'];document.documentElement.dataset.dir=o.indexOf(t)>=o.indexOf(tab)?'f':'b';setTab(t)};
   const tabs=[['home','Home',House],['activity','Activity',List],null,['insights','Insights',PieChart],['settings','Settings',Settings]];
   return <AskCtx.Provider value={()=>setChatOpen(true)}><Fresh.Provider value={fresh}>
-    {tab==='home'&&<Home S={S} open={open} go={goTab} del={del}/>}
+    {tab==='home'&&<Home S={S} open={open} go={goTab} del={del} op={op}/>}
     {tab==='activity'&&<Activity S={S} open={open} del={del}/>}
     {tab==='insights'&&<Insights S={S}/>}
     {tab==='settings'&&<SettingsTab S={S} open={open} op={op} theme={theme} setTheme={setTheme} logout={logout}/>}
@@ -238,10 +238,19 @@ function WhySheet({H,word,close}){
     <div className="why-sep"/><R l={`Days left this ${word}`} v={H.dl}/><R strong l="Safe today" v={peso(H.safeToday)}/>
     <p className="why-n">Safe today is what's left, shared across the days that remain. Spend less today and tomorrow's amount grows. Moving money between your wallets is never counted as spending.{H.aside>0?' Money you set aside is not included.':''}</p></div>}/>;
 }
-function Home({S,open,go,del}){
+function AllowanceSheet({user,op,close}){
+  return <FormSheet title="Your allowance" close={close} saveLabel="Save"
+    init={{allowance:user.allowance?String(user.allowance):'',period:user.period,week_start:user.week_start}}
+    fields={[{k:'period',type:'seg',opts:[['week','Weekly'],['month','Monthly']]},
+      {k:'week_start',label:'Week starts on',type:'chips',show:v=>v.period==='week',opts:()=>[1,2,3,4,5,6,0].map(d=>({id:d,name:DAYS[d].slice(0,3),color:'#2cff8a'}))},
+      {k:'allowance',label:v=>`Usual allowance per ${v.period}`,type:'money',ph:'0',check:(v,x)=>+x>LIM?'Amount is too large.':null}]}
+    body={<p className="why-n">This sets your pace bar on Home and the Usual shortcut when you add an allowance. It doesn't add money. Use Allowance for that.</p>}
+    onSave={async v=>{await op('settings','upd',{allowance:+v.allowance||0,period:v.period,week_start:v.week_start})}}/>;
+}
+function Home({S,open,go,del,op}){
   const {user,transactions:T,categories:C}=S,td=TODAY(),H=homeStats(T,user,td),word=user.period==='week'?'week':'month',usual=user.allowance;
   const P=T.filter(x=>x.date>=H.from&&x.date<=H.to),bud=C.filter(c=>c.budget>0),used=usual>0?H.spentCycle/usual:0;
-  const [m,setM]=useState(false),[why,setWhy]=useState(false);
+  const [m,setM]=useState(false),[why,setWhy]=useState(false),[setup,setSetup]=useState(false);
   useEffect(()=>{const t=requestAnimationFrame(()=>setM(true));return()=>cancelAnimationFrame(t)},[]);
   const stat={start:{c:'',t:'Add your allowance to begin',f:()=>open('tx',null,'income')},over:{c:'bad',t:`Spent ${peso(-H.left)} more than you received`},empty:{c:'warn',t:'All spent for now'},
     short:{c:'warn',t:`At this pace it lasts about ${Math.max(0,Math.floor(H.runway||0))} days`},ok:{c:'',t:`On track · ${H.dl} ${H.dl===1?'day':'days'} left`}}[H.status];
@@ -249,7 +258,8 @@ function Home({S,open,go,del}){
     <div className="top"><div><h1>This {word}</h1><span className="lbl">{label(user.period,H.from,H.to,td)}</span></div><div className="tbtns"><AskBtn/><button className="ib" onClick={()=>setWhy(true)} aria-label="How these numbers work"><Info size={20}/></button></div></div>
     <div className="hero solo"><div className="lbl">{H.left<0?'Over budget':'Left to spend'}</div><div className="big"><Num v={Math.abs(H.left)}/></div>
       <button className={'pill '+stat.c} onClick={stat.f||(()=>setWhy(true))}>{stat.c==='bad'||stat.c==='warn'?<TriangleAlert size={15}/>:<Sparkles size={15}/>}{stat.t}</button>
-      {usual>0&&<div className="wk"><div className="wk-t"><span>Spent this {word}</span><b>{peso(H.spentCycle)} of {peso(usual)}</b></div><div className="wk-bar"><i style={{width:m?Math.min(used,1)*100+'%':'0%',background:used>1?'#ff6b7d':undefined}}/></div></div>}
+      {usual>0?<button className="wk wk-btn" onClick={()=>setSetup(true)} aria-label="Edit your allowance"><span className="wk-t"><span>Spent this {word}</span><b>{peso(H.spentCycle)} of {peso(usual)}<Pencil size={13}/></b></span><span className="wk-bar"><i style={{width:m?Math.min(used,1)*100+'%':'0%',background:used>1?'#ff6b7d':undefined}}/></span></button>
+        :<button className="wk-set" onClick={()=>setSetup(true)}><CalendarDays size={18}/><span>Set your {word==='week'?'weekly':'monthly'} allowance</span><ChevronRight size={18}/></button>}
       <div className="wline"><span>In wallets <b>{peso(H.wallets)}</b></span>{H.aside>0&&<span>Set aside <b>{peso(H.aside)}</b></span>}</div></div>
     <CardDeck S={S} open={open}/>
     <div className="qas"><button className="qa p" onClick={()=>open('tx')}><ArrowUpRight size={20}/>Expense</button><button className="qa" onClick={()=>open('tx',null,'income')}><ArrowDownLeft size={20}/>Allowance</button><button className="qa" onClick={()=>open('tx',null,'transfer')}><ArrowLeftRight size={20}/>Transfer</button></div>
@@ -263,6 +273,7 @@ function Home({S,open,go,del}){
     <div className="sec">Recent<button className="link" onClick={()=>go('activity')}>See all</button></div>
     {T.length?<Groups list={T.slice(0,12)} S={S} open={open} del={del}/>:<Empty icon={Banknote} text="Nothing yet. Add your allowance to begin."/>}
     {why&&<WhySheet H={H} word={word} close={()=>setWhy(false)}/>}
+    {setup&&<AllowanceSheet user={user} op={op} close={()=>setSetup(false)}/>}
   </div></div>;
 }
 
@@ -385,7 +396,7 @@ function Field({f,v,set}){
   if(f.type==='switch')return <button type="button" role="switch" aria-checked={!!val} className={'swt'+(val?' on':'')} onClick={()=>set(f.k,!val)}><span className="swt-t"><b>{f.label}</b><small>{f.sub}</small></span><span className="swt-k"><i/></span></button>;
   const body=(()=>{switch(f.type){
     case'seg':return <Seg opts={f.opts} val={val} on={x=>set(f.k,x)}/>;
-    case'chips':return <div className="chips">{f.opts(v).map(c=><button type="button" key={c.id} className={'chip'+(val===c.id?' on':'')} style={{'--c':c.color}} onClick={()=>set(f.k,c.id)}><span style={{color:val===c.id?'#06130b':c.color}}><Ic n={c.icon} size={16}/></span>{c.name}</button>)}</div>;
+    case'chips':return <div className="chips">{f.opts(v).map(c=><button type="button" key={c.id} className={'chip'+(val===c.id?' on':'')} style={{'--c':c.color}} onClick={()=>set(f.k,c.id)}>{c.icon&&<span style={{color:val===c.id?'#06130b':c.color}}><Ic n={c.icon} size={16}/></span>}{c.name}</button>)}</div>;
     case'icons':return <div className="igrid">{(f.set||Object.keys(IC)).map(n=><button type="button" key={n} className={'ig'+(val===n?' on':'')} onClick={()=>set(f.k,n)} aria-label={n}><Ic n={n}/></button>)}</div>;
     case'themes':return <div className="igrid">{['auto',...Object.keys(THEMES)].map(k=><button type="button" key={k} className={'thm'+(val===k?' on':'')} style={k==='auto'?null:{background:THEMES[k].g}} onClick={()=>set(f.k,k)} aria-label={k==='auto'?'Automatic color':THEMES[k].n}>{k==='auto'?<span>Auto</span>:val===k&&<Check size={18}/>}</button>)}</div>;
     case'colors':return <div className="igrid">{COLORS.map(c=><button type="button" key={c} className={'sww'+(val===c?' on':'')} style={{background:c}} onClick={()=>set(f.k,c)} aria-label={c}/>)}</div>;
