@@ -28,14 +28,21 @@ export function clean(t,r,today){
     return{row:{name,icon:text(r.icon,20,1)||'tag',color:r.color,kind:'expense',budget:b}};
   }
   if(t==='transactions'||t==='recurring'){
-    if(!['expense','income'].includes(r.kind))return err('Invalid type.');
+    const kinds=t==='transactions'?['expense','income','aside','transfer']:['expense','income'];
+    if(!kinds.includes(r.kind))return err('Invalid type.');
     const a=amt(r.amount,0.01);if(a==null)return err('Amount must be between 0.01 and 9,999,999.99.');
     const w=id(r.wallet_id);if(!w)return err('Pick a wallet.');
     const note=text(r.note,80);if(note==null)return err('Note is too long (80 max).');
-    const c=r.kind==='income'?null:r.category_id==null||r.category_id===''?null:id(r.category_id);
+    const c=r.kind!=='expense'?null:r.category_id==null||r.category_id===''?null:id(r.category_id);
     if(r.kind==='expense'&&r.category_id!=null&&r.category_id!==''&&!c)return err('Invalid category.');
     const row={wallet_id:w,category_id:c,kind:r.kind,amount:a,note};
     if(t==='transactions'){
+      if(r.kind==='transfer'){
+        const to=id(r.to_wallet_id);if(!to)return err('Choose where the money goes.');
+        if(to===w)return err('Choose two different wallets.');
+        const fee=r.fee==null||r.fee===''||+r.fee===0?0:amt(r.fee,0.01);if(fee==null)return err('Fee must be between 0.01 and 9,999,999.99.');
+        row.to_wallet_id=to;row.fee=fee;
+      }else row.to_wallet_id=null;
       if(!date(r.date))return err('Enter a valid date.');
       if(r.date>plus1(today))return err('Date cannot be in the future.');
       row.date=r.date;

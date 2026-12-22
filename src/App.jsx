@@ -1,6 +1,6 @@
 import {useState,useEffect,useMemo,useRef,useCallback,createContext,useContext} from 'react';
-import {Utensils,Bus,BookOpen,ShoppingBag,Receipt,Gamepad2,Wallet,CirclePlus,HeartPulse,House,Gift,Coffee,Car,Shirt,Smartphone,PiggyBank,Tag,Banknote,CreditCard,Plus,X,Search,ChevronLeft,ChevronRight,Eye,EyeOff,Sun,Moon,LogOut,PieChart,List,Settings,Trash2,Loader2,TrendingDown,TrendingUp,CalendarDays,CalendarCheck,Gauge,Palette,Flame,ArrowUpRight,ArrowDownLeft,ArrowUp,Download,Pencil,RotateCw,TriangleAlert,Check,Undo2,Sparkles,Percent,Repeat} from 'lucide-react';
-import {ymd,pd,TODAY,addD,rng,shift,nDays,round2,sum,exp,inc,balance,cleanAmt,fmtAmt,stats,weekdayAvg,buckets,kbMetrics,revealDelta,KB_MIN,quickDates,THEMES,resolveTheme} from './lib.js';
+import {Utensils,Bus,BookOpen,ShoppingBag,Receipt,Gamepad2,Wallet,CirclePlus,HeartPulse,House,Gift,Coffee,Car,Shirt,Smartphone,PiggyBank,Tag,Banknote,CreditCard,Plus,X,Search,ChevronLeft,ChevronRight,Eye,EyeOff,Sun,Moon,LogOut,PieChart,List,Settings,Trash2,Loader2,TrendingDown,TrendingUp,CalendarDays,CalendarCheck,Gauge,Palette,Flame,ArrowUpRight,ArrowDownLeft,ArrowUp,Download,Pencil,RotateCw,ArrowLeftRight,Info,TriangleAlert,Check,Undo2,Sparkles,Percent,Repeat} from 'lucide-react';
+import {ymd,pd,TODAY,addD,rng,shift,nDays,round2,sum,exp,inc,balance,cleanAmt,fmtAmt,stats,weekdayAvg,buckets,kbMetrics,revealDelta,KB_MIN,quickDates,THEMES,resolveTheme,asideOf,homeStats} from './lib.js';
 
 const IC={utensils:Utensils,bus:Bus,'book-open':BookOpen,'shopping-bag':ShoppingBag,receipt:Receipt,'gamepad-2':Gamepad2,wallet:Wallet,'circle-plus':CirclePlus,'heart-pulse':HeartPulse,house:House,gift:Gift,coffee:Coffee,car:Car,shirt:Shirt,smartphone:Smartphone,'piggy-bank':PiggyBank,banknote:Banknote,'credit-card':CreditCard,tag:Tag};
 const WICONS=['wallet','piggy-bank','smartphone','banknote','credit-card'];
@@ -115,13 +115,13 @@ function Login({onIn}){
 }
 
 function Main({onOut,theme,setTheme}){
-  const [D,setD]=useState(null),[fresh,setFresh]=useState(null),[tab,setTab]=useState('home'),[sh,setSh]=useState(null),[err,setErr]=useState(''),[toast,setToast]=useState(null);
+  const [D,setD]=useState(null),[fresh,setFresh]=useState(null),[tab,setTab]=useState('home'),[sh,setSh]=useState(null),[err,setErr]=useState(''),[toast,setToast]=useState(null),[chatOpen,setChatOpen]=useState(false);
   const load=useCallback(()=>api('/api/data?today='+TODAY()).then(d=>setD({...d,categories:d.categories.filter(c=>c.kind==='expense')})).catch(e=>e.status===401?onOut():setErr(e.message)),[]);
   useEffect(()=>{load();const v=()=>document.visibilityState==='visible'&&load();document.addEventListener('visibilitychange',v);return()=>document.removeEventListener('visibilitychange',v)},[]);
   const say=(msg,undo)=>{const id=Date.now();setToast({msg,undo,id});setTimeout(()=>setToast(t=>t&&t.id===id?null:t),5000)};
   const op=async(t,a,row)=>{const r=await api('/api/data',{t,a,row});
     if(t==='transactions'&&a==='ins'){setFresh(r.id);setTimeout(()=>setFresh(null),2200)}
-    if(t==='transactions')setD(d=>({...d,transactions:a==='ins'?[...d.transactions,r]:a==='upd'?d.transactions.map(x=>x.id===r.id?r:x):d.transactions.filter(x=>x.id!==row.id)}));
+    if(t==='transactions'&&!(row.kind==='transfer'&&+row.fee>0))setD(d=>({...d,transactions:a==='ins'?[...d.transactions,r]:a==='upd'?d.transactions.map(x=>x.id===r.id?r:x):d.transactions.filter(x=>x.id!==row.id)}));
     else await load()};
   const del=async x=>{try{await op('transactions','del',x);say('Deleted',async()=>{try{await op('transactions','ins',x);say('Restored')}catch(e){say(e.message)}})}catch(e){say(e.message);load()}};
   const logout=async()=>{await api('/api/auth',{action:'logout'}).catch(()=>{});onOut()};
@@ -130,7 +130,7 @@ function Main({onOut,theme,setTheme}){
   const open=(type,row,preset)=>setSh({type,row,preset});
   const goTab=t=>{const o=['home','activity','insights','settings'];document.documentElement.dataset.dir=o.indexOf(t)>=o.indexOf(tab)?'f':'b';setTab(t)};
   const tabs=[['home','Home',House],['activity','Activity',List],null,['insights','Insights',PieChart],['settings','Settings',Settings]];
-  return <Fresh.Provider value={fresh}>
+  return <AskCtx.Provider value={()=>setChatOpen(true)}><Fresh.Provider value={fresh}>
     {tab==='home'&&<Home S={S} open={open} go={goTab} del={del}/>}
     {tab==='activity'&&<Activity S={S} open={open} del={del}/>}
     {tab==='insights'&&<Insights S={S}/>}
@@ -138,22 +138,20 @@ function Main({onOut,theme,setTheme}){
     <nav className="tabs">{tabs.map(t=>t?<button key={t[0]} className={'tab'+(tab===t[0]?' on':'')} onClick={()=>goTab(t[0])} aria-label={t[1]}>{(I=><I size={24}/>)(t[2])}{t[1]}</button>:<button key="add" className="add" onClick={()=>open('tx')} aria-label="Add transaction"><Plus size={28} strokeWidth={2.8}/></button>)}</nav>
     {toast&&<div className="toast" key={toast.id} role="status"><Check size={18}/>{toast.msg}{toast.undo&&<button onClick={()=>{toast.undo();setToast(null)}}><Undo2 size={16} style={{display:'inline',verticalAlign:'-3px'}}/> Undo</button>}</div>}
     {sh&&<SheetFor sh={sh} S={S} op={op} say={say} close={()=>setSh(null)}/>}
-    <Companion S={S} tab={tab} hide={!!sh}/>
-  </Fresh.Provider>;
+    <Companion S={S} tab={tab} open={chatOpen} setOpen={setChatOpen}/>
+  </Fresh.Provider></AskCtx.Provider>;
 }
 
 const SUGGEST=['Magkano pa ang natitira ko?','Saan ako pinakamaraming gumastos?','Paano ako makakatipid this week?'];
-function Companion({S,tab,hide}){
-  const [open,setOpen]=useState(false),[chat,setChat]=useState([]),[chatBusy,setChatBusy]=useState(false),[question,setQuestion]=useState(''),[dy,setDy]=useState(0),[dg,setDg]=useState(false),[out,setOut]=useState(false);
+function Companion({S,tab,open,setOpen}){
+  const [chat,setChat]=useState([]),[chatBusy,setChatBusy]=useState(false),[question,setQuestion]=useState(''),[dy,setDy]=useState(0),[dg,setDg]=useState(false),[out,setOut]=useState(false);
   const msgs=useRef(null),y0=useRef(0);
   const toBottom=useCallback((smooth=true)=>{const el=msgs.current;if(el)el.scrollTo({top:el.scrollHeight,behavior:smooth?'smooth':'auto'})},[]);
   useEffect(()=>{toBottom()},[chat,chatBusy,open]);
   useEffect(()=>{const f=()=>setTimeout(()=>toBottom(false),30);addEventListener('kbchange',f);return()=>removeEventListener('kbchange',f)},[toBottom]);
-  const ask=async(text)=>{const q=String(text??question).trim();if(!q||chatBusy)return;const prior=chat.slice(-8);setQuestion('');setChat(c=>[...c,{role:'user',text:q}]);setChatBusy(true);try{const now=TODAY(),periodStart=addD(now,-6),recent=S.transactions.filter(x=>x.date>=periodStart&&x.date<=now),byCategory=S.categories.map(c=>({name:c.name,total:sum(recent.filter(x=>x.category_id===c.id&&x.kind==='expense'))})).filter(c=>c.total>0).sort((a,b)=>b.total-a.total).slice(0,8);const response=await api('/api/ai',{period:`current ${tab} view; last 7 days ${periodStart} to ${now}`,question:q,history:prior,summary:{activeScreen:tab,windowStart:periodStart,windowEnd:now,recentSpent:sum(exp(recent)),recentReceived:sum(inc(recent)),categoryTotals:byCategory,walletBalances:S.wallets.map(w=>({name:w.name,balance:balance(S.transactions,w.id)})),transactionCount:recent.length,visibleCharts:tab==='insights'?{series:'see Insights; summary values and category totals attached'}:'No chart currently visible'}});setChat(c=>[...c,{role:'model',text:response.analysis}])}catch(e){setChat(c=>[...c,{role:'model',text:e.message}])}finally{setChatBusy(false)}};
+  const ask=async(text)=>{const q=String(text??question).trim();if(!q||chatBusy)return;const prior=chat.slice(-8);setQuestion('');setChat(c=>[...c,{role:'user',text:q}]);setChatBusy(true);try{const now=TODAY(),H=homeStats(S.transactions,S.user,now),periodStart=addD(now,-6),recent=S.transactions.filter(x=>x.date>=periodStart&&x.date<=now),byCategory=S.categories.map(c=>({name:c.name,total:sum(recent.filter(x=>x.category_id===c.id&&x.kind==='expense'))})).filter(c=>c.total>0).sort((a,b)=>b.total-a.total).slice(0,8);const response=await api('/api/ai',{period:`current ${tab} view; last 7 days ${periodStart} to ${now}`,question:q,history:prior,summary:{activeScreen:tab,windowStart:periodStart,windowEnd:now,recentSpent:sum(exp(recent)),recentReceived:sum(inc(recent)),leftToSpend:H.left,safeToday:H.safeToday,daysLeftThisPeriod:H.dl,setAside:H.aside,totalInWallets:H.wallets,spentThisPeriod:H.spentCycle,usualAllowance:S.user.allowance,note:'leftToSpend is the main number. Transfers between wallets are neither spending nor income.',categoryTotals:byCategory,walletBalances:S.wallets.map(w=>({name:w.name,balance:balance(S.transactions,w.id)})),transactionCount:recent.length,visibleCharts:tab==='insights'?{series:'see Insights; summary values and category totals attached'}:'No chart currently visible'}});setChat(c=>[...c,{role:'model',text:response.analysis}])}catch(e){setChat(c=>[...c,{role:'model',text:e.message}])}finally{setChatBusy(false)}};
   const shut=()=>{setOut(true);setTimeout(()=>{setOpen(false);setOut(false);setDy(0)},220)};
-  const [away,setAway]=useState(false);   // slide the button out of the way while the page scrolls
-  useEffect(()=>{let t;const f=()=>{setAway(true);clearTimeout(t);t=setTimeout(()=>setAway(false),650)};addEventListener('scroll',f,{capture:true,passive:true});return()=>{removeEventListener('scroll',f,{capture:true});clearTimeout(t)}},[]);
-  if(!open)return <button className={'companion-fab'+(away||hide?' hide':'')} onClick={()=>setOpen(true)} aria-label="Open Bogart AI assistant"><Sparkles size={22}/></button>;
+  if(!open)return null;
   const can=question.trim()&&!chatBusy;
   return <div className={'companion-wrap'+(out?' out':'')} onClick={shut}><section className={'companion'+(dg?' drag':'')} style={dy?{transform:`translateY(${dy}px)`}:null} role="dialog" aria-label="Bogart AI assistant" onClick={e=>e.stopPropagation()}>
     <header className="shtop" onTouchStart={e=>{y0.current=e.touches[0].clientY;setDg(true)}} onTouchMove={e=>setDy(Math.max(0,e.touches[0].clientY-y0.current))} onTouchEnd={()=>{setDg(false);dy>110?shut():setDy(0)}}>
@@ -181,15 +179,18 @@ function SwipeRow({children,onDel}){
     <button className="swd" style={{opacity:x<0?1:0}} onClick={fire} aria-label="Delete"><Trash2 size={22} style={{transform:`scale(${Math.min(1,.45+(-x)/110)})`,transition:drag?'none':'transform .3s var(--spring)'}}/></button>
     <div className="swc" onTouchStart={start} onTouchMove={move} onTouchEnd={end} onTouchCancel={end} onClickCapture={e=>{if(x!==0){e.stopPropagation();setX(0)}}} style={{transform:`translateX(${x}px)`,transition:drag?'none':'transform .35s var(--ease)'}}>{children}</div></div>;
 }
-const Fresh=createContext(null);
+const Fresh=createContext(null),AskCtx=createContext(()=>{});
+const AskBtn=()=>{const ask=useContext(AskCtx);return <button className="ib ask" onClick={ask} aria-label="Ask Bogart"><Sparkles size={20}/></button>};
 function Row({x,S,onClick,i,del}){
-  const fresh=useContext(Fresh);
-  const c=S.cm[x.category_id],isI=x.kind==='income',w=S.wallets.length>1&&S.wm[x.wallet_id]?.name;
-  const col=isI?'#2cff8a':c?.color||'#8e8e93',sub=[!isI&&x.note&&c?.name,w].filter(Boolean).join(' · ');
+  const fresh=useContext(Fresh),c=S.cm[x.category_id],isI=x.kind==='income',isA=x.kind==='aside',isT=x.kind==='transfer',w=S.wallets.length>1&&S.wm[x.wallet_id]?.name;
+  const col=isT?'#00d4ff':isI||isA?'#2cff8a':c?.color||'#8e8e93';
+  const title=isT?`${S.wm[x.wallet_id]?.name||'Wallet'} → ${S.wm[x.to_wallet_id]?.name||'Wallet'}`:x.note||(isI?'Allowance':isA?'Set aside':c?.name||'Uncategorized');
+  const sub=isT?(x.note||'Transfer'):[isA&&x.note&&'Set aside',!isI&&!isA&&x.note&&c?.name,w].filter(Boolean).join(' · ');
+  const icon=isT?<ArrowLeftRight size={20}/>:isA?<PiggyBank size={20}/>:isI?<ArrowDownLeft size={20}/>:<Ic n={c?.icon}/>;
   return <div className="stg" style={{'--d':Math.min(i,10)}}><SwipeRow onDel={()=>del(x)}><button className={'row'+(fresh===x.id?' fresh':'')} onClick={onClick}>
-    <span className="bub" style={{background:col+'24',color:isI?'var(--pri)':col}}>{isI?<ArrowDownLeft size={20}/>:<Ic n={c?.icon}/>}</span>
-    <span className="grow"><b style={{fontWeight:600}}>{x.note||(isI?'Allowance':c?.name||'Uncategorized')}</b>{sub&&<span className="lbl">{sub}</span>}</span>
-    <span className={'amt'+(isI?' inc':'')}>{isI?'+':''}{peso(x.amount)}</span></button></SwipeRow></div>;
+    <span className="bub" style={{background:col+'24',color:isI||isA?'var(--pri)':col}}>{icon}</span>
+    <span className="grow"><b style={{fontWeight:600}}>{title}</b>{sub&&<span className="lbl">{sub}</span>}</span>
+    <span className={'amt'+(isI||isA?' inc':isT?' mut':'')}>{isI||isA?'+':''}{peso(x.amount)}</span></button></SwipeRow></div>;
 }
 const Groups=({list,S,open,del})=>{let i=0;return group(list).map(([d,a])=>{const e=sum(exp(a));return <div key={d}><div className="day"><span>{dayName(d)}</span>{e>0&&<span>{peso(e)}</span>}</div><div className="card" style={{padding:'0 16px',overflow:'hidden'}}>{a.map(x=><Row key={x.id} x={x} S={S} i={i++} del={del} onClick={()=>open('tx',x)}/>)}</div></div>})};
 const Empty=({icon:I,text,children})=><div className="empty"><span><I size={28}/></span>{text}{children}</div>;
@@ -203,7 +204,7 @@ function WalletCard({w,S,open,on,i}){
   const [flip,setFlip]=useState(false),{user,transactions:T}=S,[f,t]=rng(user.period,TODAY(),user.week_start);
   useEffect(()=>{if(!on&&flip){const id=setTimeout(()=>setFlip(false),250);return()=>clearTimeout(id)}},[on,flip]);
   const th=resolveTheme(w),TH=THEMES[th],P=T.filter(x=>x.wallet_id===w.id&&x.date>=f&&x.date<=t);
-  const bal=balance(T,w.id),spent=sum(exp(P)),saved=sum(inc(P))-spent,go=(e,fn)=>{e.stopPropagation();fn()};
+  const bal=balance(T,w.id),spent=sum(exp(P)),got=sum(inc(P)),go=(e,fn)=>{e.stopPropagation();fn()};
   const toggle=()=>setFlip(v=>!v);
   return <div className={'wcard'+(flip?' flip':'')} data-t={th} style={{'--g':TH.g,'--ac':TH.ac}} role="button" tabIndex={0} aria-pressed={flip} aria-label={`${w.name} card, balance ${peso(bal)}. Tap to flip.`} onClick={toggle} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle()}}}>
     <div className="wc-in">
@@ -213,9 +214,9 @@ function WalletCard({w,S,open,on,i}){
         <div className="wc-bot"><span className="wc-lbl">Balance</span><b className={'wc-bal'+(bal<0?' neg':'')}><Num v={bal}/></b></div>
         <RotateCw className="wc-flip" size={16} aria-hidden="true"/></div>
       <div className="wc-face back" aria-hidden={!flip}><div className="wc-deco"/><div className="wc-mag"/>
-        <div className="wc-stats"><div><span>Spent</span><b><Num v={spent}/></b></div><div><span>Saved</span><b className={saved<0?'neg':''}><Num v={saved}/></b></div></div>
+        <div className="wc-stats"><div><span>Spent</span><b><Num v={spent}/></b></div><div><span>Received</span><b><Num v={got}/></b></div></div>
         <span className="wc-cyc">This {user.period==='week'?'week':'month'}</span>
-        <div className="wc-acts"><button tabIndex={flip?0:-1} onClick={e=>go(e,()=>open('tx',null,{kind:'income',wallet_id:w.id}))}><ArrowDownLeft size={16}/>Allowance</button><button tabIndex={flip?0:-1} onClick={e=>go(e,()=>open('tx',null,{kind:'expense',wallet_id:w.id}))}><ArrowUpRight size={16}/>Expense</button><button className="sq" tabIndex={flip?0:-1} aria-label="Edit wallet" onClick={e=>go(e,()=>open('wallet',w))}><Pencil size={16}/></button></div></div>
+        <div className="wc-acts"><button tabIndex={flip?0:-1} onClick={e=>go(e,()=>open('tx',null,{kind:'expense',wallet_id:w.id}))}><ArrowUpRight size={16}/>Expense</button><button tabIndex={flip?0:-1} onClick={e=>go(e,()=>open('tx',null,{kind:'income',wallet_id:w.id}))}><ArrowDownLeft size={16}/>Allowance</button><button className="sq" tabIndex={flip?0:-1} aria-label="Transfer money" onClick={e=>go(e,()=>open('tx',null,{kind:'transfer',wallet_id:w.id}))}><ArrowLeftRight size={16}/></button><button className="sq" tabIndex={flip?0:-1} aria-label="Edit wallet" onClick={e=>go(e,()=>open('wallet',w))}><Pencil size={16}/></button></div></div>
     </div></div>;
 }
 function CardDeck({S,open}){
@@ -230,40 +231,49 @@ function CardDeck({S,open}){
     <div className="dots" style={{'--ac':cur?THEMES[resolveTheme(cur)].ac:undefined}}>{[...W,{id:'add',name:'New wallet'}].map((w,i)=><button key={w.id} className={i===act?'on':''} onClick={()=>to(i)} aria-label={'Go to '+w.name}/>)}</div></>;
 }
 
+function WhySheet({H,word,close}){
+  const R=({l,v,strong,tone})=><div className={'why-r'+(strong?' strong':'')}><span>{l}</span><b className={tone}>{v}</b></div>;
+  return <FormSheet title="How these numbers work" fields={[]} init={{}} close={close} saveLabel="Got it" onSave={async()=>{}} body={<div className="why">
+    <R l="Allowance received" v={peso(H.received)}/><R l="Spent" v={'− '+peso(H.spent)}/><R strong l="Left to spend" v={peso(H.left)} tone={H.left<0?'neg':''}/>
+    <div className="why-sep"/><R l={`Days left this ${word}`} v={H.dl}/><R strong l="Safe today" v={peso(H.safeToday)}/>
+    <p className="why-n">Safe today is what's left, shared across the days that remain. Spend less today and tomorrow's amount grows. Moving money between your wallets is never counted as spending.{H.aside>0?' Money you set aside is not included.':''}</p></div>}/>;
+}
 function Home({S,open,go,del}){
-  const {user,transactions:T,wallets:W,categories:C}=S,td=TODAY(),[f,t]=rng(user.period,td,user.week_start);
-  const P=T.filter(x=>x.date>=f&&x.date<=t),spent=sum(exp(P)),bal=balance(T),avail=bal+spent,pct=avail>0?Math.min(spent/avail,1):spent>0?1:0;
-  const dl=nDays(td,t),perDay=bal>0?bal/dl:0,avg=spent/nDays(f,td),run=avg>0&&bal>0?bal/avg:null,none=!T.some(x=>x.kind==='income');
-  const stat=none?{c:'',t:'Add your first allowance',f:()=>open('tx',null,'income')}:bal<=0?{c:'bad',t:'Out of money'}:run!==null&&run<dl?{c:'warn',t:`Lasts ~${Math.floor(run)}d, ${dl}d to go`}:{c:'',t:`On track · ${dl}d left`};
-  const [m,setM]=useState(false);useEffect(()=>{const t=requestAnimationFrame(()=>setM(true));return()=>cancelAnimationFrame(t)},[]);
-  const R=2*Math.PI*44,bud=C.filter(c=>c.budget>0),ringC=pct>=1?'#ff4d6a':pct>.85?'#ffb020':undefined;
+  const {user,transactions:T,categories:C}=S,td=TODAY(),H=homeStats(T,user,td),word=user.period==='week'?'week':'month',usual=user.allowance;
+  const P=T.filter(x=>x.date>=H.from&&x.date<=H.to),bud=C.filter(c=>c.budget>0),used=usual>0?H.spentCycle/usual:0;
+  const [m,setM]=useState(false),[why,setWhy]=useState(false);
+  useEffect(()=>{const t=requestAnimationFrame(()=>setM(true));return()=>cancelAnimationFrame(t)},[]);
+  const stat={start:{c:'',t:'Add your allowance to begin',f:()=>open('tx',null,'income')},over:{c:'bad',t:`Spent ${peso(-H.left)} more than you received`},empty:{c:'warn',t:'All spent for now'},
+    short:{c:'warn',t:`At this pace it lasts about ${Math.max(0,Math.floor(H.runway||0))} days`},ok:{c:'',t:`On track · ${H.dl} ${H.dl===1?'day':'days'} left`}}[H.status];
   return <div className="scr"><div className="col">
-    <div className="top"><h1>{label(user.period,f,t,td)}</h1></div>
-    <div className="hero"><div style={{minWidth:0}}><div className="lbl">Money left</div><div className="big"><Num v={bal}/></div>
-      <button className={'pill '+stat.c} onClick={stat.f}>{stat.c==='bad'||stat.c==='warn'?<TriangleAlert size={15}/>:<Sparkles size={15}/>}{stat.t}</button></div>
-      <div style={{position:'relative',flex:'none'}}><svg className="ring" width="96" height="96" viewBox="0 0 100 100"><circle className="tr" cx="50" cy="50" r="44"/><circle className="pr" cx="50" cy="50" r="44" style={ringC?{stroke:ringC}:null} strokeDasharray={R} strokeDashoffset={m?R*(1-pct):R}/></svg><div className="rc">{Math.round(pct*100)}%</div></div></div>
+    <div className="top"><div><h1>This {word}</h1><span className="lbl">{label(user.period,H.from,H.to,td)}</span></div><div className="tbtns"><AskBtn/><button className="ib" onClick={()=>setWhy(true)} aria-label="How these numbers work"><Info size={20}/></button></div></div>
+    <div className="hero solo"><div className="lbl">{H.left<0?'Over budget':'Left to spend'}</div><div className="big"><Num v={Math.abs(H.left)}/></div>
+      <button className={'pill '+stat.c} onClick={stat.f||(()=>setWhy(true))}>{stat.c==='bad'||stat.c==='warn'?<TriangleAlert size={15}/>:<Sparkles size={15}/>}{stat.t}</button>
+      {usual>0&&<div className="wk"><div className="wk-t"><span>Spent this {word}</span><b>{peso(H.spentCycle)} of {peso(usual)}</b></div><div className="wk-bar"><i style={{width:m?Math.min(used,1)*100+'%':'0%',background:used>1?'#ff6b7d':undefined}}/></div></div>}
+      <div className="wline"><span>In wallets <b>{peso(H.wallets)}</b></span>{H.aside>0&&<span>Set aside <b>{peso(H.aside)}</b></span>}</div></div>
     <CardDeck S={S} open={open}/>
-    <div className="qas"><button className="qa p" onClick={()=>open('tx',null,'income')}><ArrowDownLeft size={20}/>Add allowance</button><button className="qa" onClick={()=>open('tx')}><ArrowUpRight size={20}/>Add expense</button></div>
+    <div className="qas"><button className="qa p" onClick={()=>open('tx')}><ArrowUpRight size={20}/>Expense</button><button className="qa" onClick={()=>open('tx',null,'income')}><ArrowDownLeft size={20}/>Allowance</button><button className="qa" onClick={()=>open('tx',null,'transfer')}><ArrowLeftRight size={20}/>Transfer</button></div>
     <div className="grid">
-      <Kpi d={1} icon={Gauge} color="#2cff8a" label="Per day left"><Num v={Math.round(perDay)}/></Kpi>
-      <Kpi d={2} icon={CalendarDays} color="#00d4ff" label="Today"><Num v={sum(exp(T.filter(x=>x.date===td)))}/></Kpi>
-      <Kpi d={3} icon={TrendingDown} color="#ffb020" label="Spent"><Num v={spent}/></Kpi></div>
+      <Kpi d={1} icon={Gauge} color="#2cff8a" label="Safe today"><Num v={Math.round(H.safeToday)}/></Kpi>
+      <Kpi d={2} icon={CalendarDays} color="#00d4ff" label="Spent today"><Num v={H.spentToday}/></Kpi>
+      <Kpi d={3} icon={TrendingDown} color="#ffb020" label={'This '+word}><Num v={H.spentCycle}/></Kpi></div>
     {bud.length>0&&<><div className="sec">Budgets</div><div className="card" style={{display:'flex',flexDirection:'column',gap:16}}>{bud.map(c=>{const s=sum(exp(P).filter(x=>x.category_id===c.id)),r=s/c.budget;
       return <div key={c.id} style={{display:'flex',flexDirection:'column',gap:8}}><div style={{display:'flex',alignItems:'center',gap:10}}><span className="bub" style={{width:32,height:32,borderRadius:10,background:c.color+'24',color:c.color}}><Ic n={c.icon} size={16}/></span><span className="grow" style={{fontWeight:600}}>{c.name}</span><span className="lbl">{peso(s)} / {peso(c.budget)}</span></div>
       <div className="bar"><i style={{width:m?Math.min(r,1)*100+'%':'0%',background:r>1?'var(--bad)':r>.8?'var(--warn)':c.color}}/></div></div>})}</div></>}
     <div className="sec">Recent<button className="link" onClick={()=>go('activity')}>See all</button></div>
     {T.length?<Groups list={T.slice(0,12)} S={S} open={open} del={del}/>:<Empty icon={Banknote} text="Nothing yet. Add your allowance to begin."/>}
+    {why&&<WhySheet H={H} word={word} close={()=>setWhy(false)}/>}
   </div></div>;
 }
 
 function Activity({S,open,del}){
   const [q,setQ]=useState(''),[n,setN]=useState(50),[kind,setKind]=useState('all'),[w,setW]=useState(null);
   const l=q.trim().toLowerCase();
-  const L=S.transactions.filter(x=>(kind==='all'||x.kind===kind)&&(w===null||x.wallet_id===w)&&(!l||(x.note+' '+(S.cm[x.category_id]?.name||'')).toLowerCase().includes(l)));
+  const L=S.transactions.filter(x=>(kind==='all'||(kind==='income'?x.kind==='income'||x.kind==='aside':x.kind===kind))&&(w===null||x.wallet_id===w||x.to_wallet_id===w)&&(!l||(x.note+' '+(S.cm[x.category_id]?.name||'')).toLowerCase().includes(l)));
   return <div className="scr"><div className="col">
-    <div className="top"><h1>Activity</h1></div>
+    <div className="top"><h1>Activity</h1><AskBtn/></div>
     <div style={{position:'relative'}}><span style={{position:'absolute',left:14,top:14,color:'var(--mut)'}}><Search size={20}/></span><input className="inp" style={{paddingLeft:44}} type="search" placeholder="Search" value={q} onChange={e=>{setQ(e.target.value);setN(50)}} enterKeyHint="search" autoCapitalize="none" autoCorrect="off"/></div>
-    <Seg opts={[['all','All'],['expense','Expenses'],['income','Allowance']]} val={kind} on={setKind}/>
+    <Seg opts={[['all','All'],['expense','Spent'],['income','Money in'],['transfer','Moved']]} val={kind} on={setKind}/>
     {S.wallets.length>1&&<div className="chips"><button className={'chip'+(w===null?' on':'')} onClick={()=>setW(null)}>All wallets</button>{S.wallets.map(x=><button key={x.id} className={'chip'+(w===x.id?' on':'')} onClick={()=>setW(w===x.id?null:x.id)}><Ic n={x.icon} size={16}/>{x.name}</button>)}</div>}
     {L.length?<><Groups list={L.slice(0,n)} S={S} open={open} del={del}/>{L.length>n&&<button className="btn soft" onClick={()=>setN(n+50)}>Show more</button>}</>:<Empty icon={Search} text="Nothing found"/>}
   </div></div>;
@@ -290,7 +300,7 @@ function Insights({S}){
   const go=n=>{if(k==='all'||off+n>0)return;setDir(n>0?'dl':'dr');setOff(off+n);setSb(null);setSl(null)};
   const sw=useSwipe(()=>go(1),()=>go(-1));
   return <div className="scr" {...sw}><div className={'col '+dir} key={k+off+w}>
-    <div className="top"><h1>Insights</h1>{k!=='all'&&<Nav onPrev={()=>go(-1)} onNext={()=>go(1)} nextOff={off>=0}/>}</div>
+    <div className="top"><h1>Insights</h1><div className="tbtns">{k!=='all'&&<Nav onPrev={()=>go(-1)} onNext={()=>go(1)} nextOff={off>=0}/>}<AskBtn/></div></div>
     <div style={{display:'flex',gap:10}}>
       <select className="inp" value={k} onChange={e=>{setK(e.target.value);setOff(0);setSb(null);setSl(null)}} aria-label="Period">{RANGES.map(r=><option key={r[0]} value={r[0]}>{r[1]}</option>)}</select>
       {W.length>1&&<select className="inp" value={w} onChange={e=>setW(e.target.value)} aria-label="Wallet"><option value="all">All wallets</option>{W.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select>}</div>
@@ -342,17 +352,17 @@ function SettingsTab({S,open,op,theme,setTheme,logout}){
   const Add=({onClick,text})=><button className="row" onClick={onClick} style={{color:'var(--pri)',fontWeight:600}}><span className="bub" style={{background:'var(--fill)'}}><Plus size={20}/></span>{text}</button>;
   const exportCsv=()=>{
     const q=v=>{let t=String(v??'');if(/^[=+\-@\t\r]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'};
-    const rows=[['Date','Type','Wallet','Category','Amount','Note'],...[...T].sort((x,y)=>x.date.localeCompare(y.date)).map(x=>[x.date,x.kind==='income'?'Allowance':'Expense',S.wm[x.wallet_id]?.name,S.cm[x.category_id]?.name,x.amount,x.note])];
+    const rows=[['Date','Type','Wallet','To wallet','Category','Amount','Note'],...[...T].sort((x,y)=>x.date.localeCompare(y.date)).map(x=>[x.date,({income:'Allowance',aside:'Set aside',transfer:'Transfer'}[x.kind]||'Expense'),S.wm[x.wallet_id]?.name,S.wm[x.to_wallet_id]?.name,S.cm[x.category_id]?.name,x.amount,x.note])];
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}));
     a.download='budget-'+TODAY()+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),3000)};
   const L={padding:'0 16px',overflow:'hidden'};
   return <div className="scr"><div className="col">
-    <div className="top"><h1>Settings</h1></div>
+    <div className="top"><h1>Settings</h1><AskBtn/></div>
     <div className="sec">Allowance cycle</div>
     <div className="card" style={{display:'flex',flexDirection:'column',gap:14}}>
       <Seg opts={[['week','Weekly'],['month','Monthly']]} val={user.period} on={p=>save({period:p})}/>
       {user.period==='week'&&<select className="inp" value={user.week_start} onChange={e=>save({week_start:+e.target.value})} aria-label="Week starts on">{DAYS.map((d,i)=><option key={d} value={i}>Week starts {d}</option>)}</select>}
-      <div className="field"><span className="lbl">Usual allowance (used as a shortcut when adding)</span>
+      <div className="field"><span className="lbl">Your usual allowance (shown as your pace on Home)</span>
         <input className={'inp'+(msg?' bad':'')} inputMode="decimal" placeholder="0" value={fmtAmt(a)} onChange={e=>setA(cleanAmt(e.target.value))} onBlur={()=>+a!==user.allowance&&save()} enterKeyHint="done" onKeyDown={e=>e.key==='Enter'&&e.target.blur()} aria-label="Usual allowance"/>{msg&&<div className="err">{msg}</div>}</div>
     </div>
     <div className="sec">Wallets</div><div className="card" style={L}>{W.map(w=><Item key={w.id} icon={w.icon} g={THEMES[resolveTheme(w)].g} name={w.name} sub={peso(balance(T,w.id))} onClick={()=>open('wallet',w)}/>)}<Add text="Add wallet" onClick={()=>open('wallet')}/></div>
@@ -372,6 +382,7 @@ function Field({f,v,set}){
   if(f.type==='amount')return <div className="field"><div className="amtw"><span>₱</span><input inputMode="decimal" placeholder="0" value={fmtAmt(val)} style={{width:Math.max(fmtAmt(val).length,1)+.6+'ch'}} onChange={e=>{const el=e.target;el.classList.remove('bump');void el.offsetWidth;el.classList.add('bump');set(f.k,cleanAmt(el.value))}} autoFocus={f.auto} enterKeyHint="next" aria-label="Amount"/></div>
     {f.quick&&<div className="qk">{f.quick(v).map(([l,fn])=><button type="button" key={l} onClick={()=>set(f.k,cleanAmt(String(round2(+fn(val||'0')))))}>{l}</button>)}</div>}</div>;
   if(f.type==='hint'){const t=f.text(v);return t?<div className="hint"><TriangleAlert size={18}/>{t}</div>:null}
+  if(f.type==='switch')return <button type="button" role="switch" aria-checked={!!val} className={'swt'+(val?' on':'')} onClick={()=>set(f.k,!val)}><span className="swt-t"><b>{f.label}</b><small>{f.sub}</small></span><span className="swt-k"><i/></span></button>;
   const body=(()=>{switch(f.type){
     case'seg':return <Seg opts={f.opts} val={val} on={x=>set(f.k,x)}/>;
     case'chips':return <div className="chips">{f.opts(v).map(c=><button type="button" key={c.id} className={'chip'+(val===c.id?' on':'')} style={{'--c':c.color}} onClick={()=>set(f.k,c.id)}><span style={{color:val===c.id?'#06130b':c.color}}><Ic n={c.icon} size={16}/></span>{c.name}</button>)}</div>;
@@ -381,12 +392,12 @@ function Field({f,v,set}){
     case'date':return <div style={{display:'flex',flexDirection:'column',gap:8}}>{f.quick&&<div className="chips tight">{quickDates(TODAY()).map(q=><button type="button" key={q.d} className={'chip'+(val===q.d?' on':'')} onClick={()=>set(f.k,q.d)}>{q.label}</button>)}</div>}<input className="inp" type="date" value={val} max={f.quick?TODAY():undefined} onChange={e=>set(f.k,e.target.value)} style={{minWidth:0}}/></div>;
     case'money':return <input className="inp" inputMode="decimal" placeholder={f.ph||'0'} value={fmtAmt(val??'')} onChange={e=>set(f.k,cleanAmt(e.target.value))} enterKeyHint="done"/>;
     default:return <input className="inp" placeholder={f.ph} value={val??''} onChange={e=>set(f.k,e.target.value)} enterKeyHint="done" autoCapitalize="sentences" maxLength={f.max||80}/>}})();
-  return <div className="field"><span className="lbl">{f.label}</span>{body}</div>;
+  return <div className="field"><span className="lbl">{typeof f.label==='function'?f.label(v):f.label}</span>{body}</div>;
 }
 
-function FormSheet({title,fields,init,onSave,onDelete,warn,close}){
+function FormSheet({title,fields,init,onSave,onDelete,warn,close,derive,body,saveLabel}){
   const [v,setV]=useState(init),[err,setErr]=useState(''),[busy,setBusy]=useState(false),[ask,setAsk]=useState(false),[out,setOut]=useState(false),[shake,setShake]=useState(false),[dy,setDy]=useState(0),[dg,setDg]=useState(false),y0=useRef(0);
-  const set=(k,x)=>{setErr('');setV(o=>({...o,[k]:x}))};
+  const set=(k,x)=>{setErr('');setV(o=>({...o,[k]:x,...(derive?derive(o,k,x):{})}))};
   const shut=()=>{setOut(true);setTimeout(close,260)};
   const fail=m=>{setErr(m);setShake(true);setTimeout(()=>setShake(false),420)};
   const run=async fn=>{setErr('');setBusy(true);try{await fn();shut()}catch(e){fail(e.message);setBusy(false)}};
@@ -395,8 +406,8 @@ function FormSheet({title,fields,init,onSave,onDelete,warn,close}){
     <div className="shtop" onTouchStart={e=>{y0.current=e.touches[0].clientY;setDg(true)}} onTouchMove={e=>setDy(Math.max(0,e.touches[0].clientY-y0.current))} onTouchEnd={()=>{setDg(false);dy>110?shut():setDy(0)}}>
       <div className="grab"/><div className="sh-h"><b>{title}</b><button className="ib" onClick={shut} aria-label="Close"><X size={20}/></button></div></div>
     <div className={'sh-b'+(shake?' shake':'')} onKeyDown={e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();submit()}}}>
-      {fields.filter(f=>!f.show||f.show(v)).map(f=><Field key={f.k} f={f} v={v} set={set}/>)}{err&&<div className="err" role="alert">{err}</div>}</div>
-    <div className="sh-f"><button className="btn" onClick={submit} disabled={busy}>{busy?<Loader2 className="spin" size={20}/>:'Save'}</button>
+      {fields.filter(f=>!f.show||f.show(v)).map(f=><Field key={f.k} f={f} v={v} set={set}/>)}{body}{err&&<div className="err" role="alert">{err}</div>}</div>
+    <div className="sh-f"><button className="btn" onClick={submit} disabled={busy}>{busy?<Loader2 className="spin" size={20}/>:(saveLabel||'Save')}</button>
       {onDelete&&(ask?<><div className="hint">{warn||'This cannot be undone.'}</div><button className="btn red" disabled={busy} onClick={()=>run(onDelete)}><Trash2 size={18}/>Confirm delete</button></>:<button className="btn red" onClick={()=>setAsk(true)}><Trash2 size={18}/>Delete</button>)}</div>
   </div></div>;
 }
@@ -404,20 +415,35 @@ function FormSheet({title,fields,init,onSave,onDelete,warn,close}){
 function SheetFor({sh,S,op,say,close}){
   const {type,row,preset}=sh,{categories:C,wallets:W,transactions:T,user}=S,n=row?.id,first=C[0]?.id??null;
   const lw=(()=>{try{const i=+localStorage.lw;return W.some(w=>w.id===i)?i:W[0].id}catch{return W[0].id}})();
-  const kinds=[['expense','Expense',ArrowUpRight],['income','Allowance',ArrowDownLeft]];
+  const kinds=[['expense','Expense',ArrowUpRight],['income','Allowance',ArrowDownLeft],['transfer','Transfer',ArrowLeftRight]];
   const catF={k:'category_id',label:'Category',type:'chips',opts:()=>C,show:v=>v.kind==='expense',check:(v,x)=>C.length&&!x?'Pick a category.':null};
-  const walF={k:'wallet_id',label:'Wallet',type:'chips',opts:()=>W.map(w=>({id:w.id,name:w.name,icon:w.icon,color:THEMES[resolveTheme(w)].ac})),show:()=>W.length>1};
+  const wopts=f=>v=>W.filter(w=>f(w,v)).map(w=>({id:w.id,name:w.name,icon:w.icon,color:THEMES[resolveTheme(w)].ac}));
+  const walF={k:'wallet_id',label:v=>v.kind==='transfer'?'From':'Wallet',type:'chips',opts:wopts(()=>true),show:()=>W.length>1};
+  const toF={k:'to_wallet_id',label:'To',type:'chips',opts:wopts((w,v)=>w.id!==v.wallet_id),show:v=>v.kind==='transfer',check:(v,x)=>v.kind==='transfer'&&(!x||x===v.wallet_id)?'Choose where the money goes.':null};
+  const needTwo={k:'_nt',type:'hint',text:v=>v.kind==='transfer'&&W.length<2?'Add a second wallet in Settings to move money between wallets.':null};
   const amtChk=(v,x)=>!(+x>0)?'Enter an amount.':+x>LIM?'Amount is too large.':null;
   const nameChk=(list,self)=>(v,x)=>{const s=x.trim();return!s?'Name is required.':s.length>24?'Max 24 characters.':list.some(o=>o.id!==self&&o.name.toLowerCase()===s.toLowerCase())?'That name already exists.':null};
   const sv=async(t,x)=>{await op(t,n?'upd':'ins',x);say(n?'Updated':'Saved')},del=(t,m)=>n?async()=>{await op(t,'del',{id:n});say(m)}:null;
-  const prep=v=>({...v,category_id:v.kind==='income'?null:v.category_id,amount:+v.amount,note:(v.note||'').trim()});
-  const over=v=>{const a=+v.amount,w=W.find(x=>x.id===v.wallet_id);if(v.kind!=='expense'||!(a>0)||!w)return null;const b=Math.max(0,balance(T,w.id)+(row&&row.kind==='expense'&&row.wallet_id===w.id?row.amount:0));return a>b?`${w.name} has ${peso(b)}. This goes ${peso(a-b)} over.`:null};
-  const quick=v=>v.kind==='income'?[...(user.allowance>0?[['Usual '+peso(user.allowance),()=>String(user.allowance)]]:[]),...[500,1000,2000].map(x=>['+'+x,c=>+c+x])]:[20,50,100,200].map(x=>['+'+x,c=>+c+x]);
-  if(type==='tx')return <FormSheet title={n?(row.kind==='income'?'Edit allowance':'Edit expense'):'New entry'} close={close} onDelete={del('transactions','Deleted')}
-    init={row?{...row,amount:String(row.amount)}:{kind:(preset&&preset.kind)||preset||'expense',amount:'',category_id:first,wallet_id:(preset&&preset.wallet_id&&W.some(x=>x.id===preset.wallet_id)?preset.wallet_id:lw),date:TODAY(),note:''}}
-    fields={[{k:'kind',type:'seg',opts:kinds},{k:'amount',type:'amount',auto:!n,quick,check:amtChk},{k:'_o',type:'hint',text:over},catF,walF,{k:'date',label:'Date',type:'date',quick:1,check:(v,x)=>!x||isNaN(Date.parse(x))?'Enter a valid date.':x>TODAY()?'Date cannot be in the future.':null},{k:'note',label:'Note',ph:'Optional'}]}
-    onSave={v=>{try{localStorage.lw=v.wallet_id}catch{}return sv('transactions',prep(v))}}/>;
-  if(type==='wallet')return <FormSheet title={n?'Edit wallet':'New wallet'} close={close} onDelete={W.length>1?del('wallets','Wallet deleted'):null} warn="Its transactions will be deleted too."
+  const prep=v=>{const k=v.kind==='income'&&v.aside?'aside':v.kind;return{...v,kind:k,category_id:k==='expense'?v.category_id:null,to_wallet_id:k==='transfer'?v.to_wallet_id:null,fee:k==='transfer'?(+v.fee||0):0,amount:+v.amount,note:(v.note||'').trim()}};
+  const other=id=>(W.find(w=>w.id!==id)||{}).id??null;
+  const derive=(o,k,x)=>{
+    if(k==='kind'&&x==='transfer'&&(!o.to_wallet_id||o.to_wallet_id===o.wallet_id))return{to_wallet_id:other(o.wallet_id)};
+    if(k==='wallet_id'&&o.kind==='transfer'&&o.to_wallet_id===x)return{to_wallet_id:other(x)};return{}};
+  const over=v=>{const a=+v.amount,w=W.find(x=>x.id===v.wallet_id);if(!(v.kind==='expense'||v.kind==='transfer')||!(a>0)||!w)return null;
+    const back=row&&row.wallet_id===w.id&&(row.kind==='expense'||row.kind==='transfer')?row.amount:0,b=Math.max(0,balance(T,w.id)+back);return a>b?`${w.name} has ${peso(b)}. This goes ${peso(a-b)} over.`:null};
+  const quick=v=>v.kind==='expense'?[20,50,100,200].map(x=>['+'+x,c=>+c+x]):[...(v.kind==='income'&&user.allowance>0?[['Usual '+peso(user.allowance),()=>String(user.allowance)]]:[]),...(v.kind==='income'?[500,1000,2000]:[100,500,1000]).map(x=>['+'+x,c=>+c+x])];
+  if(type==='tx'){
+    const rk=row?(row.kind==='aside'?'income':row.kind):null,k0=(preset&&preset.kind)||preset||'expense';
+    const w0=preset&&preset.wallet_id&&W.some(x=>x.id===preset.wallet_id)?preset.wallet_id:lw;
+    return <FormSheet title={n?({expense:'Edit expense',income:'Edit allowance',transfer:'Edit transfer'}[rk]):'New entry'} close={close} derive={derive} onDelete={del('transactions','Deleted')}
+      init={row?{...row,kind:rk,aside:row.kind==='aside',amount:String(row.amount),fee:'',to_wallet_id:row.to_wallet_id??null}:{kind:k0,amount:'',category_id:first,wallet_id:w0,to_wallet_id:k0==='transfer'?other(w0):null,aside:false,fee:'',date:TODAY(),note:''}}
+      fields={[{k:'kind',type:'seg',opts:kinds},{k:'amount',type:'amount',auto:!n,quick,check:amtChk},{k:'_o',type:'hint',text:over},catF,walF,toF,needTwo,
+        {k:'fee',label:'Fee (optional)',type:'money',ph:'0',show:v=>v.kind==='transfer'&&!n,check:(v,x)=>+x>LIM?'Fee is too large.':null},
+        {k:'aside',type:'switch',label:'Set aside',sub:'Not part of your allowance, like savings or gifts',show:v=>v.kind==='income'},
+        {k:'date',label:'Date',type:'date',quick:1,check:(v,x)=>!x||isNaN(Date.parse(x))?'Enter a valid date.':x>TODAY()?'Date cannot be in the future.':null},{k:'note',label:'Note',ph:'Optional'}]}
+      onSave={v=>{try{localStorage.lw=v.wallet_id}catch{}return sv('transactions',prep(v))}}/>;
+  }
+  if(type==='wallet')return <FormSheet title={n?'Edit wallet':'New wallet'} close={close} onDelete={W.length>1?del('wallets','Wallet deleted'):null} warn="Its transactions and transfers will be deleted too."
     init={row?{...row,theme:row.theme||'auto'}:{name:'',icon:'wallet',theme:'auto'}}
     fields={[{k:'name',label:'Name',ph:'e.g. GCash',max:24,check:nameChk(W,n)},{k:'theme',label:'Card color',type:'themes'},{k:'icon',label:'Icon',type:'icons',set:WICONS}]}
     onSave={v=>sv('wallets',{...v,name:v.name.trim()})}/>;
@@ -427,6 +453,6 @@ function SheetFor({sh,S,op,say,close}){
     onSave={v=>sv('categories',{...v,name:v.name.trim(),kind:'expense',budget:+v.budget>0?+v.budget:null})}/>;
   return <FormSheet title={n?'Edit recurring':'New recurring'} close={close} onDelete={del('recurring','Recurring deleted')}
     init={row?{...row,amount:String(row.amount)}:{kind:'expense',amount:'',category_id:first,wallet_id:lw,freq:'weekly',next_date:TODAY(),note:'',active:true}}
-    fields={[{k:'kind',type:'seg',opts:kinds},{k:'amount',type:'amount',check:amtChk},catF,walF,{k:'freq',label:'Repeats',type:'seg',opts:[['daily','Daily'],['weekly','Weekly'],['monthly','Monthly']]},{k:'next_date',label:'Next date',type:'date',check:(v,x)=>!x||isNaN(Date.parse(x))?'Enter a valid date.':null},{k:'note',label:'Note',ph:'Optional'}]}
+    fields={[{k:'kind',type:'seg',opts:kinds.slice(0,2)},{k:'amount',type:'amount',check:amtChk},catF,walF,{k:'freq',label:'Repeats',type:'seg',opts:[['daily','Daily'],['weekly','Weekly'],['monthly','Monthly']]},{k:'next_date',label:'Next date',type:'date',check:(v,x)=>!x||isNaN(Date.parse(x))?'Enter a valid date.':null},{k:'note',label:'Note',ph:'Optional'}]}
     onSave={v=>sv('recurring',prep(v))}/>;
 }

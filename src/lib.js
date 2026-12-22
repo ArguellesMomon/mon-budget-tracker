@@ -18,7 +18,18 @@ export const round2=n=>Math.round(n*100)/100;
 export const sum=a=>a.reduce((s,x)=>s+x.amount,0);
 export const exp=a=>a.filter(x=>x.kind==='expense');
 export const inc=a=>a.filter(x=>x.kind==='income');
-export const balance=(T,wid)=>{const A=wid==null?T:T.filter(x=>x.wallet_id===wid);return round2(sum(inc(A))-sum(exp(A)))};
+// Entry kinds: expense (spent) | income (weekly allowance received) | aside (money kept aside, not part of the allowance)
+// | transfer (between your own wallets: moves money, is never spending or income).
+export const asideOf=a=>a.filter(x=>x.kind==='aside');
+export const balance=(T,wid)=>{
+  if(wid==null)return round2(sum(inc(T))+sum(asideOf(T))-sum(exp(T)));   // transfers cancel out
+  let b=0;
+  for(const x of T){
+    if(x.kind==='transfer'){if(x.wallet_id===wid)b-=x.amount;if(x.to_wallet_id===wid)b+=x.amount}
+    else if(x.wallet_id===wid)b+=x.kind==='expense'?-x.amount:x.amount;
+  }
+  return round2(b);
+};
 export const cleanAmt=raw=>{const [i,...r]=String(raw).replace(/[^\d.]/g,'').split('.');const n=i.replace(/^0+(?=\d)/,'').slice(0,7);return r.length?n+'.'+r.join('').slice(0,2):n};
 export const fmtAmt=s=>{const [i,d]=String(s).split('.');return i.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(d!==undefined?'.'+d:'')};
 export const stats=(L,from,to,today)=>{
@@ -80,4 +91,18 @@ export const resolveTheme=w=>{
   const n=String(w?.name||'').toLowerCase().replace(/[^a-z]/g,'');
   if(/mari/.test(n))return'orange';if(/gcash/.test(n))return'royal';if(/tyme/.test(n))return'navy';if(/^cash$|^wallet$/.test(n))return'green';
   return THEME_KEYS[Math.abs(+w?.id||0)%THEME_KEYS.length];
+};
+
+// The numbers on Home. One rule: everything you spend comes out of one running "Left to spend".
+//   left = allowance received - spent (all time). Unspent money simply stays.
+//   safeToday = what you can still spend today so the rest lasts to the end of the week/month.
+export const homeStats=(T,user,today)=>{
+  const [from,to]=rng(user.period,today,user.week_start);
+  const received=round2(sum(inc(T))),spent=round2(sum(exp(T))),left=round2(received-spent);
+  const aside=round2(sum(asideOf(T))),spentToday=round2(sum(exp(T.filter(x=>x.date===today))));
+  const spentCycle=round2(sum(exp(T.filter(x=>x.date>=from&&x.date<=to))));
+  const dl=nDays(today,to),avg=spentCycle/nDays(from,today),runway=avg>0&&left>0?left/avg:null;
+  const safeToday=left>0?Math.max(0,round2((left+spentToday)/dl-spentToday)):0;
+  const status=!T.some(x=>x.kind==='income')?'start':left<0?'over':left===0?'empty':runway!==null&&runway<dl?'short':'ok';
+  return{from,to,received,spent,left,aside,wallets:balance(T),spentToday,spentCycle,dl,avg,runway,safeToday,status};
 };

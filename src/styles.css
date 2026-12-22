@@ -269,3 +269,29 @@ svg,img{-webkit-user-drag:none}
 .companion-fab.hide{transform:translateY(24px) scale(.6);opacity:0;pointer-events:none}
 
 .igrid{padding:5px;margin:-5px}
+
+/* ---- Home: one clear number ---- */
+.hero.solo{display:block}
+.hero.solo .pill{margin-top:12px}
+.wk{margin-top:16px;display:flex;flex-direction:column;gap:7px}
+.wk-t{display:flex;justify-content:space-between;gap:8px;font-size:13px;font-weight:600;color:#ffffffc7}.wk-t b{color:#fff;font-weight:700}
+.wk-bar{height:8px;border-radius:4px;background:#ffffff2e;overflow:hidden}.wk-bar i{display:block;height:100%;border-radius:4px;background:#fff;transition:width 1s var(--ease)}
+[data-theme=dark] .wk-bar i{background:var(--pri)}
+.wline{margin-top:14px;display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:#ffffffb3}.wline b{color:#fff;font-weight:700}
+.qas{grid-template-columns:repeat(3,1fr)}
+.qa{flex-direction:column;gap:5px;min-height:66px;font-size:14px}
+.amt.mut{color:var(--mut)}
+.seg button{font-size:14px;padding:9px 2px}
+.swt{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--fill);border-radius:16px;padding:12px 14px}
+.swt-t{flex:1;display:flex;flex-direction:column;gap:2px}.swt-t small{color:var(--mut);font-size:13px}
+.swt-k{width:46px;height:28px;border-radius:14px;background:var(--line);position:relative;flex:none;transition:background .3s}
+.swt-k i{position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .35s var(--spring);box-shadow:0 2px 6px #0004}
+.swt.on .swt-k{background:var(--pri)}.swt.on .swt-k i{transform:translateX(18px)}
+.why{display:flex;flex-direction:column;gap:10px}
+.why-r{display:flex;justify-content:space-between;gap:12px;padding:2px 0;font-size:16px}.why-r.strong{font-weight:800;font-size:18px}
+.why-r b{font-variant-numeric:tabular-nums}.why-r b.neg{color:var(--bad)}
+.why-sep{height:1px;background:var(--line);margin:4px 0}
+.why-n{color:var(--mut);font-size:14px;line-height:1.5;margin-top:4px}
+
+.tbtns{display:flex;gap:8px;align-items:center}
+.ib.ask{background:color-mix(in srgb,var(--pri) 16%,transparent);color:var(--pri)}

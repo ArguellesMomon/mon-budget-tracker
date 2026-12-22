@@ -12,9 +12,12 @@ create table if not exists categories(
 create table if not exists transactions(
   id serial primary key, user_id int not null references users(id) on delete cascade,
   wallet_id int not null references wallets(id) on delete cascade,
+  to_wallet_id int references wallets(id) on delete cascade,
   category_id int references categories(id) on delete set null,
-  kind text not null check (kind in ('expense','income')), amount numeric not null check (amount>0),
-  note text not null default '', date date not null, created timestamptz default now());
+  kind text not null check (kind in ('expense','income','aside','transfer')), amount numeric not null check (amount>0),
+  note text not null default '', date date not null, created timestamptz default now(),
+  constraint transactions_transfer_check check (
+    (kind='transfer' and to_wallet_id is not null and to_wallet_id<>wallet_id) or (kind<>'transfer' and to_wallet_id is null)));
 create index if not exists tx_user_date on transactions(user_id,date desc);
 create table if not exists recurring(
   id serial primary key, user_id int not null references users(id) on delete cascade,
