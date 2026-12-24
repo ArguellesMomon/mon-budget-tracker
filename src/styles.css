@@ -301,3 +301,7 @@ svg,img{-webkit-user-drag:none}
 .wk-t,.wk-bar{display:flex}.wk-bar{display:block}
 .wk-set{margin-top:16px;width:100%;display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:16px;border:1.5px dashed #ffffff73;color:#fff;font-weight:700;text-align:left}
 .wk-set span{flex:1}.wk-set:active{background:#ffffff1f}
+
+/* The page-enter animation must not keep applying after it finishes (it made the page the container for anything inside it). */
+.scr{animation-fill-mode:backwards}
+#modals{display:contents}

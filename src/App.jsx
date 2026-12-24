@@ -1,4 +1,5 @@
 import {useState,useEffect,useMemo,useRef,useCallback,createContext,useContext} from 'react';
+import {createPortal} from 'react-dom';
 import {Utensils,Bus,BookOpen,ShoppingBag,Receipt,Gamepad2,Wallet,CirclePlus,HeartPulse,House,Gift,Coffee,Car,Shirt,Smartphone,PiggyBank,Tag,Banknote,CreditCard,Plus,X,Search,ChevronLeft,ChevronRight,Eye,EyeOff,Sun,Moon,LogOut,PieChart,List,Settings,Trash2,Loader2,TrendingDown,TrendingUp,CalendarDays,CalendarCheck,Gauge,Palette,Flame,ArrowUpRight,ArrowDownLeft,ArrowUp,Download,Pencil,RotateCw,ArrowLeftRight,Info,TriangleAlert,Check,Undo2,Sparkles,Percent,Repeat} from 'lucide-react';
 import {ymd,pd,TODAY,addD,rng,shift,nDays,round2,sum,exp,inc,balance,cleanAmt,fmtAmt,stats,weekdayAvg,buckets,kbMetrics,revealDelta,KB_MIN,quickDates,THEMES,resolveTheme,asideOf,homeStats} from './lib.js';
 
@@ -137,6 +138,7 @@ function Main({onOut,theme,setTheme}){
     {tab==='settings'&&<SettingsTab S={S} open={open} op={op} theme={theme} setTheme={setTheme} logout={logout}/>}
     <nav className="tabs">{tabs.map(t=>t?<button key={t[0]} className={'tab'+(tab===t[0]?' on':'')} onClick={()=>goTab(t[0])} aria-label={t[1]}>{(I=><I size={24}/>)(t[2])}{t[1]}</button>:<button key="add" className="add" onClick={()=>open('tx')} aria-label="Add transaction"><Plus size={28} strokeWidth={2.8}/></button>)}</nav>
     {toast&&<div className="toast" key={toast.id} role="status"><Check size={18}/>{toast.msg}{toast.undo&&<button onClick={()=>{toast.undo();setToast(null)}}><Undo2 size={16} style={{display:'inline',verticalAlign:'-3px'}}/> Undo</button>}</div>}
+    <div id="modals"/>
     {sh&&<SheetFor sh={sh} S={S} op={op} say={say} close={()=>setSh(null)}/>}
     <Companion S={S} tab={tab} open={chatOpen} setOpen={setChatOpen}/>
   </Fresh.Provider></AskCtx.Provider>;
@@ -413,14 +415,14 @@ function FormSheet({title,fields,init,onSave,onDelete,warn,close,derive,body,sav
   const fail=m=>{setErr(m);setShake(true);setTimeout(()=>setShake(false),420)};
   const run=async fn=>{setErr('');setBusy(true);try{await fn();shut()}catch(e){fail(e.message);setBusy(false)}};
   const submit=()=>{for(const f of fields){if((f.show&&!f.show(v))||!f.check)continue;const m=f.check(v,v[f.k]);if(m)return fail(m)}run(()=>onSave(v))};
-  return <div className={'scrim'+(out?' out':'')} onClick={shut}><div className={'sheet'+(dg?' drag':'')} style={dy?{transform:`translateY(${dy}px)`}:null} role="dialog" aria-label={title} onClick={e=>e.stopPropagation()}>
+  return createPortal(<div className={'scrim'+(out?' out':'')} onClick={shut}><div className={'sheet'+(dg?' drag':'')} style={dy?{transform:`translateY(${dy}px)`}:null} role="dialog" aria-label={title} onClick={e=>e.stopPropagation()}>
     <div className="shtop" onTouchStart={e=>{y0.current=e.touches[0].clientY;setDg(true)}} onTouchMove={e=>setDy(Math.max(0,e.touches[0].clientY-y0.current))} onTouchEnd={()=>{setDg(false);dy>110?shut():setDy(0)}}>
       <div className="grab"/><div className="sh-h"><b>{title}</b><button className="ib" onClick={shut} aria-label="Close"><X size={20}/></button></div></div>
     <div className={'sh-b'+(shake?' shake':'')} onKeyDown={e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();submit()}}}>
       {fields.filter(f=>!f.show||f.show(v)).map(f=><Field key={f.k} f={f} v={v} set={set}/>)}{body}{err&&<div className="err" role="alert">{err}</div>}</div>
     <div className="sh-f"><button className="btn" onClick={submit} disabled={busy}>{busy?<Loader2 className="spin" size={20}/>:(saveLabel||'Save')}</button>
       {onDelete&&(ask?<><div className="hint">{warn||'This cannot be undone.'}</div><button className="btn red" disabled={busy} onClick={()=>run(onDelete)}><Trash2 size={18}/>Confirm delete</button></>:<button className="btn red" onClick={()=>setAsk(true)}><Trash2 size={18}/>Delete</button>)}</div>
-  </div></div>;
+  </div></div>,document.getElementById('modals')||document.getElementById('root'));
 }
 
 function SheetFor({sh,S,op,say,close}){
